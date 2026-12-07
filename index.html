@@ -126,6 +126,9 @@ textarea{width:100%;min-height:160px;background:var(--panel2);color:var(--ink);b
 .story-img{width:100%;max-width:360px;display:block;margin:0 auto;border-radius:18px;border:1px solid var(--line)}
 .fr-warn{color:#ffb3a1;font-size:13px;margin-top:2px}
 .toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;max-width:340px;margin:0 auto;scrollbar-width:none}
+.car::-webkit-scrollbar{display:none}
+.car img{flex:0 0 100%;width:100%;aspect-ratio:9/16;object-fit:cover;scroll-snap-align:center;border-radius:18px;border:1px solid var(--line)}
 .photo-prev{max-width:100%;max-height:220px;border-radius:14px;display:block;margin-top:8px}
 </style>
 </head>
@@ -183,7 +186,7 @@ function fbInit(){
     const app=firebase.initializeApp(FB_CFG);const cred=await firebase.auth(app).signInAnonymously();
     const fs=firebase.firestore(app);
     const stub={get:()=>Promise.resolve({exists:false,data:()=>undefined}),set:()=>Promise.resolve(),delete:()=>Promise.resolve()};
-    const db={doc:p=>p.startsWith('party/')?fs.doc(p):stub,collection:p=>fs.collection(p)};
+    const db={doc:p=>p.startsWith('party/')||p.startsWith('pph/')?fs.doc(p):stub,collection:p=>fs.collection(p)};
     return{db,uid:cred.user.uid};
   })().catch(e=>{fbP=null;return null;});
   return fbP;
@@ -199,7 +202,25 @@ const PH={db:null,mem:new Map(),
  get(k){if(this.mem.has(k))return Promise.resolve(this.mem.get(k));if(!this.db)return Promise.resolve(null);return new Promise(r=>{try{const q=this.db.transaction('p').objectStore('p').get(k);q.onsuccess=()=>{if(q.result)this.mem.set(k,q.result);r(q.result||null);};q.onerror=()=>r(null);}catch(e){r(null);}});},
  del(k){this.mem.delete(k);try{this.db&&this.db.transaction('p','readwrite').objectStore('p').delete(k);}catch(e){}}};
 const phReady=PH.open();
-function fillThumbs(root){root.querySelectorAll('img[data-ph]').forEach(im=>{const k=im.dataset.ph;im.removeAttribute('data-ph');phReady.then(()=>PH.get(k)).then(v=>{if(okImg(v))im.src=v;else im.remove();});});}
+function phCacheKey(owner,key){return 'r_'+owner.replace(/[^A-Za-z0-9]/g,'')+'_'+key;}
+async function remotePhoto(owner,key){
+  if(!okOwner(owner)||!/^ph_[a-z0-9]{4,40}$/.test(key))return null;
+  await phReady;const ck=phCacheKey(owner,key);const v=await PH.get(ck);if(okImg(v))return v;
+  if(!DB.db)return null;
+  try{const sn=await DB.db.doc('pph/'+owner+'/p/'+key).get();const img=sn&&sn.exists?(sn.data()||{}).img:null;if(okImg(img)){PH.put(ck,img);return img;}}catch(e){}
+  return null;
+}
+function reencode(url,max,q){return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q));};im.onerror=()=>res(null);im.src=url;});}
+let UPL;try{UPL=new Set(JSON.parse(localStorage.getItem('pp-upl')||'[]'));}catch(e){UPL=new Set();}
+let uploading=false;
+async function uploadPhotos(p){
+  if(uploading||!DB.db||!DB.uid)return;uploading=true;
+  try{const keys=new Set();for(const x of (p.people||[]).concat(p.me?[p.me]:[]))for(const d of x.drinks||[])if(d.ph)keys.add(d.ph);
+    for(const k of keys){if(UPL.has(k))continue;const v=await PH.get(k);if(!okImg(v))continue;const sm=await reencode(v,420,.6);if(!okImg(sm))continue;
+      try{await DB.db.doc('pph/'+DB.uid+'/p/'+k).set({img:sm,t:Date.now()});UPL.add(k);try{localStorage.setItem('pp-upl',JSON.stringify([...UPL].slice(-500)));}catch(e){}}catch(e){DB.phErr=true;break;}}
+  }finally{uploading=false;}
+}
+function fillThumbs(root){root.querySelectorAll('img[data-rph]').forEach(im=>{const [o,k]=im.dataset.rph.split('|');im.removeAttribute('data-rph');remotePhoto(o,k).then(v=>{if(okImg(v))im.src=v;else im.remove();});});root.querySelectorAll('img[data-ph]').forEach(im=>{const k=im.dataset.ph;im.removeAttribute('data-ph');phReady.then(()=>PH.get(k)).then(v=>{if(okImg(v))im.src=v;else im.remove();});});}
 const FEEL=['','Rien','Léger','Gai','Ivre','Très ivre'];
 const CATS=[['biere','Bières'],['vin','Vins'],['champ','Champagne'],['cock','Cocktails'],['spir','Spiritueux'],['autre','Autres'],['perso','Mes boissons']];
 const TOP_DEF=['Pinte','Bière (demi)','Vin rouge','Champagne','Shot','Mojito','Vin blanc / rosé','Spritz','Whisky / rhum'];
@@ -299,7 +320,12 @@ function personFor(sess,pid){
   if(sess&&sess.end&&sess.snap&&sess.snap[pid]) return sess.snap[pid];
   return live||(sess&&sess.snap&&sess.snap[pid])||{name:'?',weight:70,sex:'m'};
 }
+function personalSim(pid){const p=prof(pid),since=Date.now()-36*H;const ss=S.sessions.filter(x=>x.people.includes(pid)&&(!x.end||x.end>since));
+  const drinks=ss.flatMap(x=>x.drinks.filter(d=>d.pid===pid&&d.t>since)),meals=ss.flatMap(x=>x.meals.filter(m=>m.pid===pid&&m.t>since-6*H));
+  return{sim:p?simulate(p,drinks,meals):null,drinks,meals};}
+/* Soirée en cours : le taux tient compte de tous les verres récents de la personne, même d'une soirée précédente */
 function simFor(sess,pid){
+  if(!sess.end&&prof(pid))return personalSim(pid).sim;
   return simulate(personFor(sess,pid),sess.drinks.filter(d=>d.pid===pid),sess.meals.filter(m=>m.pid===pid));
 }
 function snapPeople(sess){sess.snap=sess.snap||{};for(const pid of sess.people){const p=prof(pid);if(p)sess.snap[pid]={...p};}}
@@ -359,16 +385,17 @@ function drawChart(svg,series,opts={}){
 function chartBox(id,cls=''){return`<div class="fig ${cls}"><svg id="${id}" role="img" aria-label="Courbe d'alcoolémie estimée en g/L selon l'heure"></svg></div>`}
 
 /* ===================== Vues ===================== */
-function seriesOf(sess){const loc=sessSeries(sess);return loc.concat(recolor(loc,sess.end&&Array.isArray(sess.remote)?sess.remote.map(toSeries).filter(Boolean):[]));}
+function seriesOf(sess){const loc=sessSeries(sess);return loc.concat(recolor(loc,sess.end&&Array.isArray(sess.remote)?sess.remote.map(r=>toSeries(r,r.owner)).filter(Boolean):[]));}
 function sessSeries(sess){return sess.people.map(pid=>({name:personFor(sess,pid).name,color:personFor(sess,pid).color||COLORS[0],sim:simFor(sess,pid),drinks:sess.drinks.filter(d=>d.pid===pid).map(d=>d.t)}))}
 const safeCol=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#c58cff';
-function cleanDrinks(list){return (Array.isArray(list)?list:[]).map(d=>typeof d==='number'?{t:d,name:'Boisson',cl:0,abv:0,feel:0}:{t:+d.t||0,name:String(d.name||'Boisson').slice(0,30),cl:+d.cl||0,abv:+d.abv||0,feel:Math.min(5,Math.max(0,+d.feel||0))}).filter(d=>d.t);}
-function toSeries(p){if(!p||!Array.isArray(p.c))return null;
+function cleanDrinks(list){return (Array.isArray(list)?list:[]).map(d=>typeof d==='number'?{t:d,name:'Boisson',cl:0,abv:0,feel:0}:{t:+d.t||0,name:String(d.name||'Boisson').slice(0,30),cl:+d.cl||0,abv:+d.abv||0,feel:Math.min(5,Math.max(0,+d.feel||0)),ph:/^ph_[a-z0-9]{4,40}$/.test(d.ph)?d.ph:''}).filter(d=>d.t);}
+const okOwner=o=>typeof o==='string'&&/^[A-Za-z0-9_\-:.@+~]{1,128}$/.test(o);
+function toSeries(p,owner){if(!p||!Array.isArray(p.c))return null;owner=okOwner(owner)?owner:'';
   const c=[];for(let i=0;i<p.c.length-1;i++)for(let k=0;k<5;k++)c.push((+p.c[i]||0)+((+p.c[i+1]||0)-(+p.c[i]||0))*k/5);if(p.c.length)c.push(+p.c[p.c.length-1]||0);
-  const t0=+p.t0||0,dr=cleanDrinks(p.drinks);
-  return{name:String(p.name||'Ami').slice(0,24),color:safeCol(p.color),remote:true,drinkList:dr,drinks:dr.map(d=>d.t),sim:c.length?{t0,c,peak:+p.peak||0,peakT:+p.peakT||t0,zeroAt:+p.zeroAt||t0}:null};}
+  const t0=+p.t0||0,dr=cleanDrinks(p.drinks).map(d=>({...d,owner}));
+  return{name:String(p.name||'Ami').slice(0,24),color:safeCol(p.color),remote:true,owner,drinkList:dr,drinks:dr.map(d=>d.t),sim:c.length?{t0,c,peak:+p.peak||0,peakT:+p.peakT||t0,zeroAt:+p.zeroAt||t0}:null};}
 function recolor(local,rem){const used=new Set(local.map(x=>x.color));for(const x of rem){if(used.has(x.color))x.color=COLORS.find(c=>!used.has(c))||x.color;used.add(x.color);}return rem;}
-function remotePeople(){const out=[];for(const r of Object.values(R))for(const p of r.people||[]){const x=toSeries(p);if(x)out.push(x);}const s=act();return recolor(s?sessSeries(s):[],out);}
+function remotePeople(){const out=[];for(const [id,r] of Object.entries(R))for(const p of r.people||[]){const x=toSeries(p,id);if(x)out.push(x);}const s=act();return recolor(s?sessSeries(s):[],out);}
 function remoteSeries(){return remotePeople();}
 
 function renderHome(){renderHome0();renderFriends();}
@@ -376,18 +403,19 @@ function renderHome0(){
   const el=$('#v-home'),s=act(),p=prof(S.focus);
   if(!p){el.innerHTML='';return;}
   const now=Date.now();
-  if(!s||!s.people.includes(p.id)){
+  const inS=!!(s&&s.people.includes(p.id)),ps=personalSim(p.id),live=!!(ps.sim&&ps.sim.zeroAt>now);
+  if(!inS&&!live){
     el.innerHTML=`<div class="card">${gauge(0)}<div class="zone mute">Pas de soirée en cours pour ${esc(p.name)}</div></div>
     <div class="card empty"><h3>Prêt pour ce soir ?</h3><p>Démarrez une soirée, ou appuyez sur + pour noter une première consommation.</p><button class="btn" id="go-start">Démarrer une soirée</button></div>${preventCard()}`;
     $('#go-start').onclick=()=>switchTab('party');return;
   }
-  const sim=simFor(s,p.id),v=at(sim,now),[col,lab]=zoneOf(v),tr=trend(sim,now);
-  const mine=s.drinks.filter(d=>d.pid===p.id),g=mine.reduce((a,d)=>a+grams(d),0);
-  const others=s.people.filter(x=>x!==p.id);
+  const sim=ps.sim,v=at(sim,now),[col,lab]=zoneOf(v),tr=trend(sim,now);
+  const mine=ps.drinks,g=mine.reduce((a,d)=>a+grams(d),0);
+  const others=inS?s.people.filter(x=>x!==p.id):[];
   el.innerHTML=`<div class="card">${gauge(v)}
     <div style="text-align:center;margin-top:-6px"><span class="big" style="color:${col}">${fx(v)}</span><span class="unit">g/L estimés</span></div>
     <div class="zone" style="color:${col}">${esc(lab)}</div>
-    <p class="small mute" style="text-align:center;margin:6px 0 14px">${sim?(tr>0.003?'En hausse (absorption en cours)':tr<-0.003?'En baisse':'Stable'):'Aucune consommation notée'}</p>
+    ${inS?'':'<p class="small" style="text-align:center;margin:6px 0 0;color:var(--sun)">Pas de soirée en cours : l\'estimation tient compte de vos derniers verres.</p>'}<p class="small mute" style="text-align:center;margin:6px 0 14px">${sim?(tr>0.003?'En hausse (absorption en cours)':tr<-0.003?'En baisse':'Stable'):'Aucune consommation notée'}</p>
     <div class="stats">
       <div class="stat"><b>${sim?fx(sim.peak):'0,00'}</b><span>pic${sim?' · '+hm(sim.peakT):''}</span></div>
       <div class="stat"><b>${sim?hm(sim.zeroAt):'–'}</b><span>retour à 0</span></div>
@@ -395,9 +423,9 @@ function renderHome0(){
     </div></div>
   ${v>=2.5?`<div class="warnbox"><h3>Signes d'intoxication ?</h3><p>Vomissements, confusion, somnolence, respiration lente : appelez le 15 (SAMU) ou le 112. Ne laissez pas la personne seule, mettez-la en position latérale de sécurité.</p></div>`:''}
   <div class="warnbox"><h3>Ne prenez pas le volant</h3><p class="small" style="margin:0">Quelle que soit l'estimation affichée. Solutions : un conducteur qui n'a pas bu, un taxi ou VTC, les transports, ou dormir sur place.</p></div>
-  <div class="card"><div class="row between"><h3>Courbe de la soirée</h3><span class="small mute">${esc(s.title)}</span></div>${chartBox('c-home','sm')}</div>
+  <div class="card"><div class="row between"><h3>${inS?'Courbe de la soirée':'Courbe des dernières heures'}</h3><span class="small mute">${inS?esc(s.title):''}</span></div>${chartBox('c-home','sm')}</div>
   ${others.length?`<div class="card"><h3>Entre amis</h3><ul class="list">${others.map(pid=>{const q=personFor(s,pid),sm=simFor(s,pid),vv=at(sm,now);return`<li>${av(q,16)}<span class="grow">${esc(q.name)}</span><b style="color:${zoneOf(vv)[0]}">${fx(vv)} g/L</b></li>`}).join('')}</ul></div>`:''}
-  <p class="small mute">Calcul : ${esc(MEAL[mealState(now,s.meals.filter(m=>m.pid===p.id))].l)} en ce moment, élimination ${fx(+p.beta||.15)} g/L/h. <a href="#" id="how" style="color:var(--sky)">Comment c'est calculé</a></p>`;
+  <p class="small mute">Calcul : ${esc(MEAL[mealState(now,ps.meals)].l)} en ce moment, élimination ${fx(+p.beta||.15)} g/L/h. <a href="#" id="how" style="color:var(--sky)">Comment c'est calculé</a></p>`;
   mountChart('c-home',()=>[{name:p.name,color:p.color,sim,drinks:mine.map(d=>d.t)}],{now:1});
   $('#how').onclick=e=>{e.preventDefault();sheetHow();};
 }
@@ -426,7 +454,7 @@ function renderParty(){
   <div class="card">${chartBox('c-party')}<div class="legend">${series.map(x=>`<span><span class="dot" style="background:${x.color}"></span> ${esc(x.name)}${x.remote?' (ami connecté)':''}</span>`).join('')}</div></div>
   <div class="row"><button class="btn" id="p-add" style="flex:1">+ Boisson</button><button class="btn ghost" id="p-meal" style="flex:1">+ Repas</button></div>
   <h2>${feed.length>drinks.length?'Consos de tout le monde':'Consommations'} (${feed.length})</h2>
-  <div class="card">${feed.length?`<ul class="list feed">${feed.map(d=>{if(d.rem)return`<li><span class="t">${hm(d.t)}</span><span class="dot" style="background:${d.color}"></span><span class="grow"><b>${esc(d.name)}</b><br><span class="small mute"><span class="who" style="color:${d.color}">${esc(d.who)}</span>${d.cl?' · '+fx(d.cl,1).replace(',0','')+' cl à '+fx(d.abv,1).replace(',0','')+' %':''}${d.feel?' · ressenti '+d.feel+'/5':''}</span></span></li>`;const q=personFor(s,d.pid);return`<li><span class="t">${hm(d.t)}</span>${av(q,8)}${d.photo?`<img class="thumb" data-ph="${esc(d.photo)}" alt="">`:''}<span class="grow"><b>${esc(d.name)}</b><br><span class="small mute">${s.people.length>1||feed.length>drinks.length?esc(q.name)+' · ':''}${fx(d.cl,1).replace(',0','')} cl à ${fx(d.abv,1).replace(',0','')} % · ${fx(std(grams(d)),1)} verre std${d.feel?' · ressenti '+(+d.feel)+'/5':''}</span></span><button class="iconbtn" data-ed="${d.id}" aria-label="Modifier">✎</button></li>`}).join('')}</ul>`:`<p class="mute empty">Rien de noté. Appuyez sur + pour ajouter une boisson.</p>`}</div>
+  <div class="card">${feed.length?`<ul class="list feed">${feed.map(d=>{if(d.rem)return`<li><span class="t">${hm(d.t)}</span><span class="dot" style="background:${d.color}"></span>${d.ph&&d.owner?`<img class="thumb" data-rph="${esc(d.owner+'|'+d.ph)}" alt="">`:''}<span class="grow"><b>${esc(d.name)}</b><br><span class="small mute"><span class="who" style="color:${d.color}">${esc(d.who)}</span>${d.cl?' · '+fx(d.cl,1).replace(',0','')+' cl à '+fx(d.abv,1).replace(',0','')+' %':''}${d.feel?' · ressenti '+d.feel+'/5':''}</span></span></li>`;const q=personFor(s,d.pid);return`<li><span class="t">${hm(d.t)}</span>${av(q,8)}${d.photo?`<img class="thumb" data-ph="${esc(d.photo)}" alt="">`:''}<span class="grow"><b>${esc(d.name)}</b><br><span class="small mute">${s.people.length>1||feed.length>drinks.length?esc(q.name)+' · ':''}${fx(d.cl,1).replace(',0','')} cl à ${fx(d.abv,1).replace(',0','')} % · ${fx(std(grams(d)),1)} verre std${d.feel?' · ressenti '+(+d.feel)+'/5':''}</span></span><button class="iconbtn" data-ed="${d.id}" aria-label="Modifier">✎</button></li>`}).join('')}</ul>`:`<p class="mute empty">Rien de noté. Appuyez sur + pour ajouter une boisson.</p>`}</div>
   ${meals.length?`<h2>Repas</h2><div class="card"><ul class="list">${[...meals].sort((a,b)=>b.t-a.t).map(m=>`<li><span class="t">${hm(m.t)}</span><span class="grow">${esc(MEAL[m.size].l)}${s.people.length>1?' · '+esc(personFor(s,m.pid).name):''}</span><button class="iconbtn" data-dm="${m.id}" aria-label="Supprimer le repas">×</button></li>`).join('')}</ul></div>`:''}
   <h2>Soirée partagée</h2><div class="card" id="share"></div>
   <button class="btn danger full" id="p-end" style="margin-top:8px">Terminer la soirée</button>`;
@@ -618,8 +646,8 @@ function endSession(at,story){
   const s=act();if(!s)return;
   if(!s.drinks.length&&!s.meals.length){S.sessions=S.sessions.filter(x=>x!==s);S.active=null;partyLeave(true);save();return;}
   snapPeople(s);s.end=at||Date.now();summarize(s);
-  const rem=Object.values(R).flatMap(r=>r.people||[]).map(p=>({name:String(p.name||'Ami').slice(0,24),color:safeCol(p.color),t0:+p.t0||0,c:Array.isArray(p.c)?p.c.map(Number).slice(0,900):[],peak:+p.peak||0,peakT:+p.peakT||0,zeroAt:+p.zeroAt||0,drinks:cleanDrinks(p.drinks)}));
-  if(rem.length)s.remote=rem;
+  const rem=Object.entries(R).flatMap(([id,r])=>(r.people||[]).map(p=>({owner:okOwner(id)?id:'',name:String(p.name||'Ami').slice(0,24),color:safeCol(p.color),t0:+p.t0||0,c:Array.isArray(p.c)?p.c.map(Number).slice(0,900):[],peak:+p.peak||0,peakT:+p.peakT||0,zeroAt:+p.zeroAt||0,drinks:cleanDrinks(p.drinks)})));
+  if(rem.length){s.remote=rem;for(const r of rem)for(const d of r.drinks)if(d.ph&&r.owner)remotePhoto(r.owner,d.ph);}
   S.active=null;partyLeave(true);save();
   if(!at||story)setTimeout(()=>sheetStory(s.id),300);
 }
@@ -776,21 +804,67 @@ async function storyCanvas(s){
   txt('Ne prenez jamais le volant après avoir bu.',W/2,1880,'700 27px '+M,'#ffb3a1','center');
   return cv;
 }
+const loadImg=src=>new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=src;});
+async function drinkCanvas(s,e,i,n){
+  const W=1080,Hh=1920,cv=document.createElement('canvas');cv.width=W;cv.height=Hh;const g=cv.getContext('2d');
+  const U='Unbounded, Manrope, sans-serif',M='Manrope, system-ui, sans-serif';
+  const txt=(t,x,y,font,col,al='left',maxW)=>{g.font=font;g.fillStyle=col;g.textAlign=al;let v=String(t);if(maxW)while(g.measureText(v).width>maxW&&v.length>3)v=v.slice(0,-2)+'…';g.fillText(v,x,y);return g.measureText(v).width;};
+  const im=e.img?await loadImg(e.img):null;
+  if(im){const k=Math.max(W/im.width,Hh/im.height),w=im.width*k,h=im.height*k;g.drawImage(im,(W-w)/2,(Hh-h)/2,w,h);
+    const ov=g.createLinearGradient(0,0,0,Hh);ov.addColorStop(0,'rgba(10,11,14,.65)');ov.addColorStop(.22,'rgba(10,11,14,0)');ov.addColorStop(.42,'rgba(10,11,14,.15)');ov.addColorStop(.6,'rgba(10,11,14,.88)');ov.addColorStop(.7,'rgba(15,17,21,.97)');ov.addColorStop(1,'#0f1115');g.fillStyle=ov;g.fillRect(0,0,W,Hh);}
+  else{const gr=g.createLinearGradient(0,0,0,Hh);gr.addColorStop(0,'#1a1219');gr.addColorStop(1,'#0f1115');g.fillStyle=gr;g.fillRect(0,0,W,Hh);
+    const rg=g.createRadialGradient(W/2,720,20,W/2,720,620);rg.addColorStop(0,e.color+'66');rg.addColorStop(1,e.color+'00');g.fillStyle=rg;g.fillRect(0,0,W,Hh);
+    txt(e.name,W/2,760,'700 96px '+U,'#eef0f4','center',940);}
+  txt('PARTY PEOPLE',80,120,'800 34px '+M,'#ff7a59');txt((i+1)+' / '+n,W-80,120,'700 34px '+M,'#eef0f4','right');
+  txt(s.title,80,180,'700 44px '+U,'#eef0f4','left',900);
+  txt(hm(e.t),80,1330,'700 150px '+U,'#eef0f4');
+  txt(e.name,80,1420,'800 60px '+M,'#eef0f4','left',920);
+  g.font='800 40px '+M;const ww=txt(e.who,80,1485,'800 40px '+M,e.color,'left',420);
+  if(e.cl)txt(' · '+fx(e.cl,1).replace(',0','')+' cl · '+fx(e.abv,1).replace(',0','')+' %',80+ww,1485,'400 40px '+M,'#c9ced8');
+  const [rc]=zoneOf(e.rate);const rw=txt(fx(e.rate),80,1630,'700 110px '+U,rc);txt('g/L',100+rw,1630,'700 44px '+U,'#9aa1ae');
+  txt('taux estimé 30 min après ce verre',80,1685,'400 34px '+M,'#9aa1ae');
+  if(e.feel)txt('Ressenti '+e.feel+'/5 · '+FEEL[e.feel],80,1765,'700 40px '+M,'#eef0f4');
+  txt('Estimation théorique, pas une mesure. Ne prenez jamais le volant après avoir bu.',W/2,1870,'400 26px '+M,'#9aa1ae','center',980);
+  return cv;
+}
+async function storyEntries(s){
+  const ser=seriesOf(s),loc=sessSeries(s),out=[];
+  s.people.forEach((pid,i)=>{const q=personFor(s,pid),x=loc[i];for(const d of s.drinks.filter(d=>d.pid===pid))out.push({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:+d.feel||0,who:q.name,color:x?x.color:q.color,rate:at(x&&x.sim,d.t+30*MIN),lph:d.photo||null});});
+  for(const x of ser.filter(z=>z.remote))for(const d of x.drinkList)out.push({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel,who:x.name,color:x.color,rate:at(x.sim,d.t+30*MIN),rph:d.ph&&x.owner?[x.owner,d.ph]:null});
+  out.sort((a,b)=>a.t-b.t);
+  for(const e of out){let v=null;if(e.lph){await phReady;v=await PH.get(e.lph);}else if(e.rph)v=await remotePhoto(e.rph[0],e.rph[1]);e.img=okImg(v)?v:null;}
+  return out;
+}
 async function sheetStory(id){
   const s=S.sessions.find(x=>x.id===id);if(!s)return;
-  openSheet(`<h2 style="margin-top:0">Story de la soirée</h2><p class="small mute">Préparation de l'image…</p>`);
-  const cv=await storyCanvas(s);const url=cv.toDataURL('image/png');
-  openSheet(`<h2 style="margin-top:0">Story de la soirée</h2><img class="story-img" src="${url}" alt="Résumé de la soirée : pic estimé, durée, verres et courbe">
-  <p class="small mute" style="text-align:center;margin-top:8px">Format story (9:16). Si le bouton ne marche pas, faites un appui long sur l'image.</p>
-  <div class="grid2"><button class="btn ghost" id="st-x">Fermer</button><button class="btn" id="st-share">Partager</button></div>`);
+  openSheet(`<h2 style="margin-top:0">Story de la soirée</h2><p class="small mute" id="st-prog">Préparation des images…</p>`);
+  const toBlob=cv=>new Promise(r=>cv.toBlob(r,'image/jpeg',.88));
+  const blobs=[await toBlob(await storyCanvas(s))];
+  const ents=await storyEntries(s);
+  for(let i=0;i<ents.length;i++){const pr=$('#st-prog');if(pr)pr.textContent='Préparation des images… '+(i+2)+' / '+(ents.length+1);blobs.push(await toBlob(await drinkCanvas(s,ents[i],i+1,ents.length+1)));}
+  if(!$('#st-prog'))return;
+  const urls=blobs.map(b=>URL.createObjectURL(b)),n=urls.length;
+  openSheet(`<h2 style="margin-top:0">Story de la soirée</h2>
+  <div class="car" id="car">${urls.map((u,i)=>`<img src="${u}" alt="${i?'Verre '+i:'Résumé de la soirée'}">`).join('')}</div>
+  <div class="row between" style="max-width:340px;margin:10px auto 0"><button class="iconbtn" id="cv-prev" aria-label="Précédent">‹</button><span class="small mute" id="cv-i">1 / ${n}</span><button class="iconbtn" id="cv-next" aria-label="Suivant">›</button></div>
+  <p class="small mute" style="text-align:center;margin-top:6px">Faites défiler : le résumé, puis une page par verre. Appui long sur une image pour l'enregistrer.</p>
+  <div class="grid2"><button class="btn ghost" id="st-one">Partager cette page</button><button class="btn" id="st-all">Tout partager</button></div>
+  <button class="btn ghost full" id="st-x" style="margin-top:10px">Fermer</button>`);
+  const car=$('#car');let cur=0;
+  const go=i=>{cur=Math.max(0,Math.min(n-1,i));car.scrollTo({left:cur*car.clientWidth+cur*10,behavior:'smooth'});};
+  car.onscroll=()=>{cur=Math.round(car.scrollLeft/(car.clientWidth+10));$('#cv-i').textContent=(cur+1)+' / '+n;};
+  $('#cv-prev').onclick=()=>go(cur-1);$('#cv-next').onclick=()=>go(cur+1);
+  const kh=e=>{if(!$('#car')){document.removeEventListener('keydown',kh);return;}if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1);};document.addEventListener('keydown',kh);
   $('#st-x').onclick=closeSheet;
-  $('#st-share').onclick=async()=>{const name='party-people-'+dayKey(s.start)+'.png';
-    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
-    try{const f=new File([blob],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:s.title});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  const base='party-people-'+dayKey(s.start);
+  const share=async idx=>{
+    const files=idx.map(i=>new File([blobs[i]],base+'-'+(i+1)+'.jpg',{type:'image/jpeg'}));
+    try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:s.title});return;}}catch(e){if(e&&e.name==='AbortError')return;}
     const dl=await use('downloads').catch(()=>null);
-    if(dl){try{await dl.save({filename:name,data:blob});toast('Image enregistrée.');return;}catch(e){if(e&&e.code==='declined')return;}}
-    if(window.top===window){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Image téléchargée.');return;}
+    if(dl){try{await dl.save({filename:files[0].name,data:blobs[idx[0]]});toast(idx.length>1?'Première image enregistrée : partagez les autres une par une.':'Image enregistrée.');return;}catch(e){if(e&&e.code==='declined')return;}}
+    if(window.top===window){for(const i of idx){const a=document.createElement('a');a.href=urls[i];a.download=base+'-'+(i+1)+'.jpg';document.body.appendChild(a);a.click();a.remove();}toast('Images téléchargées.');return;}
     toast('Faites un appui long sur l\'image pour l\'enregistrer.');};
+  $('#st-one').onclick=()=>share([cur]);$('#st-all').onclick=()=>share(urls.map((_,i)=>i));
 }
 
 /* ===================== Amis ===================== */
@@ -896,7 +970,7 @@ function cloudSave(){
     try{await DB.db.doc('data/users/'+DB.uid+'/state').set({json,updated:S.updated});lastCloud=json;DB.saved=true;const c=$('#cloud-st');if(c)c.textContent='Sauvegarde privée à jour sur votre compte Claude.';}catch(e){}},3000);
 }
 function curveOf(s,pid){const q=personFor(s,pid),sm=simFor(s,pid);const c=[];if(sm)for(let i=0;i<sm.c.length&&c.length<900;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
-  return{name:q.name,color:q.color,t0:sm?sm.t0:s.start,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:s.drinks.filter(d=>d.pid===pid).map(d=>({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel||0}))};}
+  return{name:q.name,color:q.color,t0:sm?sm.t0:s.start,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:s.drinks.filter(d=>d.pid===pid).map(d=>({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel||0,...(d.photo?{ph:d.photo}:{})}))};}
 function livePayload(){
   const s=act(),out={code:S.party&&s?S.party.code:null,fcode:S.shareFriends?S.fcode:null,updated:Date.now(),people:[],me:null,meta:null};
   if(out.code)out.meta={title:s.title,start:s.start,mt:s.mt||0,endAll:s.endAll||0};
@@ -904,8 +978,8 @@ function livePayload(){
   if(out.code)out.people=out.people||[];
   if(out.code&&s&&S.party)out.people=s.people.map(pid=>curveOf(s,pid));
   if(out.fcode){const me=S.focus,p=prof(me);let ss=s&&s.people.includes(me)?s:null;
-    if(!ss)ss=S.sessions.filter(x=>x.end&&x.people.includes(me)&&Date.now()-x.end<24*H).sort((a,b)=>b.end-a.end)[0]||null;
-    out.me=ss?{...curveOf(ss,me),title:ss.title,start:ss.start,active:!ss.end}:{name:p?p.name:'Ami',color:p?p.color:'#888',active:false,c:[],t0:0,peak:0,peakT:0,zeroAt:0,drinks:[]};}
+    const pss=personalSim(me),sm=pss.sim,c=[];if(sm)for(let i=0;i<sm.c.length&&c.length<900;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
+    out.me={name:p?p.name:'Ami',color:p?p.color:'#888',t0:sm?sm.t0:0,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:pss.drinks.map(d=>({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel||0})),title:ss?ss.title:'',start:ss?ss.start:0,active:!!ss};}
   return out;
 }
 function partyPublish(){
@@ -913,7 +987,7 @@ function partyPublish(){
   partyT=setTimeout(async()=>{const p=livePayload();
     if(!p.code&&!p.fcode){if(lastParty!=='none'){try{await DB.db.doc('party/'+DB.uid).delete();lastParty='none';}catch(e){}}return;}
     const k=JSON.stringify({...p,updated:0});if(k===lastParty)return;
-    try{await DB.db.doc('party/'+DB.uid).set(p);lastParty=k;}catch(e){if(e&&e.code==='invalid_argument'){DB.ro=true;renderShare();}}},1500);
+    try{await DB.db.doc('party/'+DB.uid).set(p);lastParty=k;uploadPhotos(p);}catch(e){if(e&&e.code==='invalid_argument'){DB.ro=true;renderShare();}}},1500);
 }
 function partySubscribe(){
   if(unsubParty){unsubParty();unsubParty=null;}R={};
