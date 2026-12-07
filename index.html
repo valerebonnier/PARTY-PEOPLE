@@ -186,7 +186,7 @@ function fbInit(){
     const app=firebase.initializeApp(FB_CFG);const cred=await firebase.auth(app).signInAnonymously();
     const fs=firebase.firestore(app);
     const stub={get:()=>Promise.resolve({exists:false,data:()=>undefined}),set:()=>Promise.resolve(),delete:()=>Promise.resolve()};
-    const db={doc:p=>p.startsWith('party/')||p.startsWith('pph/')?fs.doc(p):stub,collection:p=>fs.collection(p)};
+    const db={doc:p=>/^(party|pph|users|freq|fst)\//.test(p)?fs.doc(p):stub,collection:p=>fs.collection(p)};
     return{db,uid:cred.user.uid};
   })().catch(e=>{fbP=null;return null;});
   return fbP;
@@ -222,7 +222,7 @@ async function uploadPhotos(p){
 }
 function fillThumbs(root){root.querySelectorAll('img[data-rph]').forEach(im=>{const [o,k]=im.dataset.rph.split('|');im.removeAttribute('data-rph');remotePhoto(o,k).then(v=>{if(okImg(v))im.src=v;else im.remove();});});root.querySelectorAll('img[data-ph]').forEach(im=>{const k=im.dataset.ph;im.removeAttribute('data-ph');phReady.then(()=>PH.get(k)).then(v=>{if(okImg(v))im.src=v;else im.remove();});});}
 const FEEL=['','Rien','Léger','Gai','Ivre','Très ivre'];
-const CATS=[['biere','Bières'],['vin','Vins'],['champ','Champagne'],['cock','Cocktails'],['spir','Spiritueux'],['autre','Autres'],['perso','Mes boissons']];
+const CATS=[['marque','Marques'],['biere','Bières'],['vin','Vins'],['champ','Champagne'],['cock','Cocktails'],['spir','Spiritueux'],['autre','Autres'],['perso','Mes boissons']];
 const TOP_DEF=['Pinte','Bière (demi)','Vin rouge','Champagne','Shot','Mojito','Vin blanc / rosé','Spritz','Whisky / rhum'];
 function autoCloseAt(s){const d=new Date(s.start);const c=new Date(d.getFullYear(),d.getMonth(),d.getDate(),8,0,0,0);if(d.getHours()>=8)c.setDate(c.getDate()+1);return c.getTime();}
 const COLORS=['#ff7a59','#6fb7ff','#ffd23f','#c58cff','#5fd4c4','#ff8fb1','#a8e06a','#ffb86b'];
@@ -247,6 +247,27 @@ const PRESETS=[
  {k:'autre',n:'Hard seltzer',cl:33,abv:4.5},
  {k:'autre',n:'Bière sans alcool',cl:33,abv:0.5}
 ];
+/* Marques connues : nom, contenance et degré indicatifs (vérifiez l'étiquette). Pas de logos : ils appartiennent aux marques. */
+const BRANDS=[
+ ['biere','Heineken',25,5],['biere','Kronenbourg',25,4.2],['biere','1664',25,5.5],['biere','Carlsberg',25,5],['biere','Stella Artois',25,5.2],
+ ['biere','Leffe Blonde',33,6.6],['biere','Grimbergen Blonde',33,6.7],['biere','Affligem Blonde',33,6.7],['biere','Desperados',33,5.9],['biere','Corona',35.5,4.5],
+ ['biere','Hoegaarden',25,4.9],['biere','Guinness',50,4.2],['biere','Duvel',33,8.5],['biere','La Chouffe',33,8],['biere','Tripel Karmeliet',33,8.4],
+ ['champ','Moët & Chandon Impérial',12,12],['champ','Veuve Clicquot Brut',12,12],['vin','Martini Bianco',6,14.4],
+ ['spir','Ricard',2,45],['spir','Pastis 51',2,45],['spir','Jägermeister',2,35],['spir','Get 27',4,17.9],['spir','Absolut Vodka',4,40],['spir','Smirnoff',4,37.5],
+ ['spir','Grey Goose',4,40],['spir','Bacardi Carta Blanca',4,37.5],['spir','Havana Club 3 ans',4,40],['spir','Captain Morgan Spiced',4,35],
+ ['spir',"Jack Daniel's",4,40],['spir','Jameson',4,40],['spir','Label 5',4,40],['spir','Bombay Sapphire',4,40],['spir',"Hendrick's",4,41.4],
+ ['spir','Jose Cuervo',3,38],['spir','Malibu',4,21],['spir','Baileys',4,17],['cock','Aperol Spritz',20,8],
+ ['autre','Smirnoff Ice',27.5,4],['autre','White Claw',33,4.5]
+].map(([k,n,cl,abv])=>({k,n,cl,abv,brand:true}));
+const ICONS={
+ biere:'<path d="M6 7h9v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M15 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2"/><path d="M6 7a2.5 2.5 0 0 1 3-3 3 3 0 0 1 5 1 2 2 0 0 1 1 2"/>',
+ vin:'<path d="M7 3h10l-1 6a4 4 0 0 1-8 0z"/><path d="M12 13v7M8 21h8"/>',
+ champ:'<path d="M9 3h6l-.5 8a2.5 2.5 0 0 1-5 0z"/><path d="M12 13.5V20M9 21h6"/>',
+ cock:'<path d="M4 5h16l-8 8z"/><path d="M12 13v7M8 21h8"/><path d="M15 3l3-1"/>',
+ spir:'<path d="M7 9h10l-1.5 11h-7z"/><path d="M7 9l-.5-4h11l-.5 4"/>',
+ autre:'<path d="M9 2h6v4l2 3v12H7V9l2-3z"/>',
+ perso:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>'};
+const ico=k=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;color:var(--coral)">${ICONS[k]||ICONS.autre}</svg>`;
 const ETH=0.789;
 const grams=d=>d.cl*10*(d.abv/100)*ETH;
 const std=g=>g/10; // verre standard français = 10 g d'alcool pur
@@ -259,6 +280,7 @@ const std=g=>g/10; // verre standard français = 10 g d'alcool pur
    - Élimination d'ordre 0 (bêta, g/L/h), 0,15 par défaut, réglable 0,10 à 0,20.
    - Pas de calcul : 1 minute. */
 const MEAL={jeun:{ka:4,F:1,l:'à jeun'},leger:{ka:2.8,F:.92,l:'collation'},copieux:{ka:1.8,F:.85,l:'repas complet'}};
+const BETA=0.15; // élimination moyenne fixe : elle ne peut pas être mesurée soi-même
 const KM=0.05; // Michaelis-Menten : l'élimination ralentit aux très faibles taux
 function vd(p){
   const w=+p.weight||70;
@@ -277,7 +299,7 @@ function mealState(t,meals){
 }
 function simulate(p,drinks,meals){
   if(!drinks.length) return null;
-  const V=vd(p),beta=+p.beta||0.15;
+  const V=vd(p),beta=BETA;
   const ds=drinks.map(d=>{const m=MEAL[mealState(d.t,meals)];return{t:d.t,dose:grams(d)*m.F/V,ka:m.ka}}).sort((a,b)=>a.t-b.t);
   const t0=Math.floor(ds[0].t/MIN)*MIN, tLast=ds[ds.length-1].t;
   const c=[0];let cur=0,peak=0,peakT=t0,t=t0,zeroAt=null;
@@ -303,17 +325,17 @@ const zoneOf=v=>v<=0.005?['#6fb7ff','Estimation nulle, ce n\'est pas une garanti
 
 /* ===================== État ===================== */
 const KEY='pp-state-v1';
-const DEF={v:1,updated:0,profiles:[],focus:null,sessions:[],active:null,custom:[],settings:{water:true,waterMin:45,alert:true,alertAt:0.5,log:false,logMin:90},party:null,fcode:null,shareFriends:false,friends:[]};
+const DEF={v:1,updated:0,profiles:[],focus:null,sessions:[],active:null,custom:[],settings:{water:true,waterMin:45,alert:true,alertAt:0.5,log:false,logMin:90},party:null,fcode:null,sharePause:false,friends:[],nicks:{}};
 let S;
 try{S=Object.assign(structuredClone(DEF),JSON.parse(localStorage.getItem(KEY)||'{}'));}catch(e){S=structuredClone(DEF);}
 S.settings=Object.assign({},DEF.settings,S.settings);
 const newCode=n=>{let c='';const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';for(let i=0;i<n;i++)c+=A[Math.floor(Math.random()*A.length)];return c;};
 function fixState(){if(!S.fcode)S.fcode=newCode(8);if(!Array.isArray(S.friends))S.friends=[];}
 fixState();
-let tab='home',histMode='week',cmpSel=new Set(),cmpOn=false;
+let tab='home',histMode='S',cmpSel=new Set(),cmpOn=false;
 const prof=id=>S.profiles.find(p=>p.id===id);
 const act=()=>S.sessions.find(s=>s.id===S.active)||null;
-function save(){fixState();S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}cloudSave();partyPublish();render();}
+function save(){fixState();S.updated=Date.now();fstPublish();if(DB.db&&DB.uid&&S.focus!==lastUserFocus){lastUserFocus=S.focus;publishUser();}try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}cloudSave();partyPublish();render();}
 
 function personFor(sess,pid){
   const live=prof(pid);
@@ -425,7 +447,7 @@ function renderHome0(){
   <div class="warnbox"><h3>Ne prenez pas le volant</h3><p class="small" style="margin:0">Quelle que soit l'estimation affichée. Solutions : un conducteur qui n'a pas bu, un taxi ou VTC, les transports, ou dormir sur place.</p></div>
   <div class="card"><div class="row between"><h3>${inS?'Courbe de la soirée':'Courbe des dernières heures'}</h3><span class="small mute">${inS?esc(s.title):''}</span></div>${chartBox('c-home','sm')}</div>
   ${others.length?`<div class="card"><h3>Entre amis</h3><ul class="list">${others.map(pid=>{const q=personFor(s,pid),sm=simFor(s,pid),vv=at(sm,now);return`<li>${av(q,16)}<span class="grow">${esc(q.name)}</span><b style="color:${zoneOf(vv)[0]}">${fx(vv)} g/L</b></li>`}).join('')}</ul></div>`:''}
-  <p class="small mute">Calcul : ${esc(MEAL[mealState(now,ps.meals)].l)} en ce moment, élimination ${fx(+p.beta||.15)} g/L/h. <a href="#" id="how" style="color:var(--sky)">Comment c'est calculé</a></p>`;
+  <p class="small mute">Calcul : ${esc(MEAL[mealState(now,ps.meals)].l)} en ce moment, élimination moyenne 0,15 g/L/h. <a href="#" id="how" style="color:var(--sky)">Comment c'est calculé</a></p>`;
   mountChart('c-home',()=>[{name:p.name,color:p.color,sim,drinks:mine.map(d=>d.t)}],{now:1});
   $('#how').onclick=e=>{e.preventDefault();sheetHow();};
 }
@@ -496,32 +518,61 @@ function renderShare(){
 
 function weekStart(ms){const d=new Date(ms);d.setHours(0,0,0,0);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return d.getTime();}
 function monthStart(ms){const d=new Date(ms);return new Date(d.getFullYear(),d.getMonth(),1).getTime();}
+let histSel=null;
+function histBuckets(mode){
+  const now=new Date(),b=[];const D=(y,m,d)=>new Date(y,m,d).getTime();
+  if(mode==='S'||mode==='M'){const n=mode==='S'?7:30;for(let i=n-1;i>=0;i--){const t=D(now.getFullYear(),now.getMonth(),now.getDate()-i);b.push({t,e:D(now.getFullYear(),now.getMonth(),now.getDate()-i+1)});}}
+  else if(mode==='6M'){let w=weekStart(Date.now());const L=[];for(let i=0;i<26;i++){const d=new Date(w);L.unshift({t:w,e:new Date(d.getFullYear(),d.getMonth(),d.getDate()+7).getTime()});w=weekStart(w-3*864e5);}b.push(...L);}
+  else{for(let i=11;i>=0;i--)b.push({t:D(now.getFullYear(),now.getMonth()-i,1),e:D(now.getFullYear(),now.getMonth()-i+1,1)});}
+  return b;
+}
 function renderHist(){
   const el=$('#v-hist'),pid=S.focus,p=prof(pid);
   const past=S.sessions.filter(s=>s.end).sort((a,b)=>b.start-a.start);
   const mine=S.sessions.flatMap(s=>s.drinks.filter(d=>d.pid===pid).map(d=>({...d,sid:s.id})));
-  const N=histMode==='week'?8:6,buckets=[];
-  let cur=histMode==='week'?weekStart(Date.now()):monthStart(Date.now());
-  for(let i=0;i<N;i++){buckets.unshift({t:cur,g:0,days:new Set(),ses:new Set()});const d=new Date(cur);cur=histMode==='week'?weekStart(cur-3*864e5):new Date(d.getFullYear(),d.getMonth()-1,1).getTime();}
-  for(const d of mine){const k=histMode==='week'?weekStart(d.t):monthStart(d.t);const b=buckets.find(x=>x.t===k);if(b){b.g+=grams(d);b.days.add(dayKey(d.t));b.ses.add(d.sid);}}
-  const maxStd=Math.max(10,...buckets.map(b=>std(b.g)));
-  const last=buckets[N-1];
-  const peaks=S.sessions.filter(s=>s.people.includes(pid)&&(histMode==='week'?weekStart(s.start):monthStart(s.start))===last.t).map(s=>s.end&&s.sum&&s.sum[pid]?s.sum[pid].peak:(simFor(s,pid)||{peak:0}).peak);
-  const lab=b=>histMode==='week'?new Date(b.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):new Date(b.t).toLocaleDateString('fr-FR',{month:'short',year:'2-digit'});
-  el.innerHTML=`<h2 style="margin-top:6px">Statistiques de ${esc(p?p.name:'')}</h2>
-  <div class="seg" role="tablist"><button class="${histMode==='week'?'on':''}" data-m="week">Semaines</button><button class="${histMode==='month'?'on':''}" data-m="month">Mois</button></div>
-  <div class="card" style="margin-top:12px"><div class="stats">
-    <div class="stat"><b>${fx(std(last.g),1)}</b><span>verres std</span></div>
-    <div class="stat"><b>${last.days.size}</b><span>jours d'alcool</span></div>
-    <div class="stat"><b>${peaks.length?fx(Math.max(...peaks)):'–'}</b><span>pic max</span></div></div>
-    <div class="bars" style="margin-top:12px">${buckets.map(b=>{const v=std(b.g);return`<div class="b"><span class="mute">${esc(lab(b))}</span><span class="track"><span class="fill ${histMode==='week'&&v>10?'over':''}" style="width:${(v/maxStd*100).toFixed(1)}%"></span></span><span class="n">${fx(v,1)}</span></div>`}).join('')}</div>
+  if(!['S','M','6M','A'].includes(histMode))histMode='S';
+  const B=histBuckets(histMode);
+  for(const b of B){b.g=0;b.days=new Set();b.peak=0;}
+  for(const d of mine){const b=B.find(x=>d.t>=x.t&&d.t<x.e);if(b){b.g+=grams(d);b.days.add(dayKey(d.t));}}
+  for(const s of S.sessions.filter(s=>s.people.includes(pid))){const b=B.find(x=>s.start>=x.t&&s.start<x.e);if(!b)continue;const pk=s.end&&s.sum&&s.sum[pid]?s.sum[pid].peak:(simFor(s,pid)||{peak:0}).peak;b.peak=Math.max(b.peak,pk);}
+  const tot=B.reduce((a,b)=>a+b.g,0),days=new Set(B.flatMap(b=>[...b.days])).size,pkMax=Math.max(0,...B.map(b=>b.peak));
+  const unitLab={S:'jour',M:'jour','6M':'semaine',A:'mois'}[histMode];
+  const fmtB=b=>histMode==='A'?new Date(b.t).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}):histMode==='6M'?'Semaine du '+new Date(b.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):new Date(b.t).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  const range=new Date(B[0].t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' – '+new Date(B[B.length-1].e-1).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+  const sel=histSel!=null&&B[histSel]?B[histSel]:null;
+  el.innerHTML=`<h2 style="margin-top:6px">Alcool · ${esc(p?p.name:'')}</h2>
+  <div class="seg" role="tablist" style="grid-template-columns:repeat(4,1fr)">${[['S','S'],['M','M'],['6M','6 M'],['A','A']].map(([k,l])=>`<button class="${histMode===k?'on':''}" data-m="${k}">${l}</button>`).join('')}</div>
+  <div class="card" style="margin-top:12px">
+    <span class="small mute" style="font-weight:800;letter-spacing:.02em">${sel?'VALEUR':'MOYENNE PAR '+unitLab.toUpperCase()}</span>
+    <div><span style="font:700 34px Unbounded,sans-serif">${fx(sel?std(sel.g):std(tot)/B.length,1)}</span> <span class="mute">verres std</span></div>
+    <span class="small mute">${sel?esc(fmtB(sel)):esc(range)}</span>
+    <div class="fig" style="height:220px;margin-top:8px"><svg id="h-bars" role="img" aria-label="Verres standard par ${unitLab}"></svg></div>
+    <div class="stats" style="margin-top:12px">
+      <div class="stat"><b>${fx(std(tot),1)}</b><span>verres std au total</span></div>
+      <div class="stat"><b>${days}</b><span>jours avec alcool</span></div>
+      <div class="stat"><b>${pkMax?fx(pkMax):'–'}</b><span>pic estimé max</span></div></div>
     <p class="small mute" style="margin:10px 0 0">Repères de Santé publique France : pas plus de 10 verres standard par semaine, pas plus de 2 par jour, et des jours sans alcool. Un verre standard contient 10 g d'alcool pur.</p></div>
   <div class="row between"><h2>Soirées passées</h2>${past.length>1?`<button class="chip ${cmpOn?'on':''}" id="h-cmp">${cmpOn?'Annuler':'Comparer'}</button>`:''}</div>
   ${cmpOn?`<button class="btn full" id="h-cmpgo" style="margin-bottom:12px" ${cmpSel.size<2?'disabled':''}>Comparer ${cmpSel.size} soirée(s)</button>`:''}
   ${past.length?past.map(s=>{const sm=s.sum||{};const tot=s.drinks.reduce((a,d)=>a+grams(d),0);const pk=Math.max(0,...Object.values(sm).map(x=>x.peak||0));
     return`<div class="card" data-sid="${s.id}" style="cursor:pointer"><div class="row between"><div class="row">${cmpOn?`<input type="checkbox" class="sel" ${cmpSel.has(s.id)?'checked':''} aria-label="Sélectionner">`:''}<div><h3>${esc(s.title)}</h3><span class="small mute">${dateFr(s.start)} · ${dur(s.end-s.start)} · ${s.people.length} pers.</span></div></div><b style="color:${zoneOf(pk)[0]};white-space:nowrap">${fx(pk)} g/L</b></div>
     <p class="small mute" style="margin:8px 0 0">${s.drinks.length} verre(s) · ${Math.round(tot)} g d'alcool pur · pic estimé max</p></div>`}).join(''):`<div class="card empty"><p>Vos soirées terminées apparaîtront ici.</p></div>`}`;
-  el.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{histMode=b.dataset.m;render();});
+  el.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{histMode=b.dataset.m;histSel=null;render();});
+  const svg=$('#h-bars');
+  const draw=()=>{if(!svg.isConnected)return;const W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;
+    const ref=histMode==='S'||histMode==='M'?2:histMode==='6M'?10:null;
+    const max=Math.max(ref?ref*1.2:1,...B.map(b=>std(b.g)))*1.1,Rw=34,T=8,Bt=22,pw=W-Rw,ph=Hh-T-Bt,n=B.length,bw=pw/n,gap=Math.max(1,bw*.25);
+    const Y=v=>T+ph-v/max*ph;let g='';
+    const step=max>20?10:max>8?4:max>4?2:1;
+    for(let v=0;v<=max;v+=step)g+=`<line x1="0" x2="${pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2c313c" ${v?'stroke-dasharray="2 4"':''}/><text x="${pw+6}" y="${Y(v)+4}" fill="#9aa1ae" font-size="11">${v}</text>`;
+    if(ref&&ref<max)g+=`<line x1="0" x2="${pw}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#ff9f43" stroke-dasharray="5 4"/><text x="4" y="${Y(ref)-4}" fill="#ff9f43" font-size="11">repère ${ref}</text>`;
+    B.forEach((b,i)=>{const v=std(b.g),x=i*bw+gap/2,h=Math.max(v?2:0,ph-(Y(v)-T));const on=histSel===i;
+      g+=`<rect x="${x}" y="${T+ph-h}" width="${bw-gap}" height="${h}" rx="${Math.min(4,(bw-gap)/2)}" fill="${on?'#ff7a59':ref&&v>ref?'#ff9f43':'#6fb7ff'}" opacity="${histSel==null||on?1:.45}"/>`;
+      g+=`<rect data-b="${i}" x="${i*bw}" y="${T}" width="${bw}" height="${ph}" fill="transparent" style="cursor:pointer"/>`;
+      const lab=histMode==='S'?new Date(b.t).toLocaleDateString('fr-FR',{weekday:'narrow'}):histMode==='M'?(new Date(b.t).getDate()%7===1?String(new Date(b.t).getDate()):''):histMode==='6M'?(new Date(b.t).getDate()<=7?new Date(b.t).toLocaleDateString('fr-FR',{month:'narrow'}):''):new Date(b.t).toLocaleDateString('fr-FR',{month:'narrow'});
+      if(lab)g+=`<text x="${i*bw+bw/2}" y="${Hh-6}" fill="#9aa1ae" font-size="11" text-anchor="middle">${esc(lab)}</text>`;});
+    svg.innerHTML=g;svg.querySelectorAll('[data-b]').forEach(r=>r.onclick=()=>{const i=+r.dataset.b;histSel=histSel===i?null:i;render();});};
+  charts.set(svg,draw);ro.observe(svg);draw();
   const c=$('#h-cmp');if(c)c.onclick=()=>{cmpOn=!cmpOn;cmpSel.clear();render();};
   const g=$('#h-cmpgo');if(g)g.onclick=()=>sheetCompare([...cmpSel]);
   el.querySelectorAll('[data-sid]').forEach(card=>card.onclick=()=>{const id=card.dataset.sid;if(cmpOn){cmpSel.has(id)?cmpSel.delete(id):cmpSel.add(id);render();}else sheetSessionDetail(id);});
@@ -532,13 +583,14 @@ function renderProf(){
   el.innerHTML=`<h2 style="margin-top:6px">Profils</h2><div class="card"><ul class="list">${S.profiles.map(p=>`<li>${av(p,20)}<span class="grow"><b>${esc(p.name)}</b>${p.id===S.focus?' <span class="small" style="color:var(--coral)">actif</span>':''}<br><span class="small mute">${p.sex==='f'?'Modèle femme':'Modèle homme'} · ${esc(p.age||'?')} ans · ${esc(p.weight)} kg${p.height?' · '+esc(p.height)+' cm':''}</span></span>${p.id!==S.focus?`<button class="chip" data-use="${p.id}">Utiliser</button>`:''}<button class="iconbtn" data-edp="${p.id}" aria-label="Modifier">✎</button></li>`).join('')}</ul>
   <button class="btn ghost full" id="pr-add" style="margin-top:10px">Ajouter un profil</button></div>
   <h2>Notifications</h2><div class="card">
+   ${'Notification' in window&&Notification.permission==='granted'?'<p class="small" style="margin:0 0 8px;color:var(--sun)">Notifications du téléphone activées.</p>':'<button class="btn full" id="n-perm" style="margin-bottom:10px">Activer les notifications du téléphone</button>'}
    <label class="row between"><span>Rappel « buvez de l'eau »</span><input type="checkbox" id="n-water" ${st.water?'checked':''}></label>
    <label class="f">Toutes les (minutes)<input type="number" id="n-wmin" min="10" max="180" value="${st.waterMin}"></label>
    <label class="row between" style="margin-top:14px"><span>Alerte quand l'estimation dépasse</span><input type="checkbox" id="n-alert" ${st.alert?'checked':''}></label>
    <label class="f">Seuil (g/L)<input type="number" id="n-at" min="0.1" max="3" step="0.1" value="${st.alertAt}"></label>
    <label class="row between" style="margin-top:14px"><span>Rappel « pensez à noter vos verres »</span><input type="checkbox" id="n-log" ${st.log?'checked':''}></label>
    <label class="f">Après (minutes sans saisie)<input type="number" id="n-lmin" min="20" max="240" value="${st.logMin}"></label>
-   <p class="small mute" style="margin:10px 0 0">Les rappels s'affichent dans l'appli tant qu'elle est ouverte pendant une soirée.</p></div>
+   <p class="small mute" style="margin:10px 0 0">Les rappels et alertes arrivent en notification tant que l'appli est ouverte ou en arrière-plan récent (sur iPhone : appli ajoutée à l'écran d'accueil).</p></div>
   <h2>Mes boissons</h2><div class="card">${S.custom.length?`<ul class="list">${S.custom.map(c=>`<li><span class="grow"><b>${esc(c.name)}</b><br><span class="small mute">${esc(c.cl)} cl · ${esc(c.abv)} %</span></span><button class="iconbtn" data-dc="${c.id}" aria-label="Supprimer">×</button></li>`).join('')}</ul>`:'<p class="small mute" style="margin:0">Aucune. Cochez « Enregistrer dans mes boissons » quand vous ajoutez une conso.</p>'}
    <button class="btn ghost full" id="c-add" style="margin-top:10px">Créer une boisson</button></div>
   <h2>Données</h2><div class="card">
@@ -552,6 +604,7 @@ function renderProf(){
   el.querySelectorAll('[data-edp]').forEach(b=>b.onclick=()=>sheetProfile(b.dataset.edp));
   el.querySelectorAll('[data-dc]').forEach(b=>b.onclick=()=>{S.custom=S.custom.filter(c=>c.id!==b.dataset.dc);save();});
   $('#pr-add').onclick=()=>sheetProfile(null);
+  const np=$('#n-perm');if(np)np.onclick=askNotif;
   $('#c-add').onclick=()=>sheetCustom();
   const bindN=(id,key,num)=>{$(id).onchange=e=>{let v=num?parseFloat(e.target.value):e.target.checked;if(num&&!(v>0))return;S.settings[key]=v;save();};};
   bindN('#n-water','water');bindN('#n-wmin','waterMin',1);bindN('#n-alert','alert');bindN('#n-at','alertAt',1);bindN('#n-log','log');bindN('#n-lmin','logMin',1);
@@ -598,7 +651,7 @@ function sheetHow(){
   <p>Pour chaque verre : alcool pur (g) = volume (cl) × 10 × degré / 100 × 0,789.</p>
   <p>Cet alcool se répartit dans l'eau du corps. Si l'âge et la taille sont renseignés, l'appli utilise la formule de Watson ; sinon le coefficient de Widmark : 0,7 pour le modèle homme, 0,6 pour le modèle femme.</p>
   <p>Chaque verre est absorbé progressivement : plus vite à jeun (pic environ 30 à 45 min après), plus lentement et en partie moins après un repas (collation : −8 %, repas complet : −15 %, absorption étalée sur 1 à 2 h).</p>
-  <p>Le corps élimine ensuite une quantité à peu près constante par heure : 0,15 g/L/h par défaut (réglable entre 0,10 et 0,20 dans le profil). Aux très faibles taux, sous 0,1 g/L environ, l'élimination ralentit (cinétique de Michaelis-Menten).</p>
+  <p>Le corps élimine ensuite une quantité à peu près constante par heure : 0,15 g/L/h. C'est une valeur moyenne fixe : chez la plupart des gens, l'élimination se situe entre 0,10 et 0,20 g/L/h, mais personne ne peut mesurer la sienne soi-même. Aux très faibles taux, sous 0,1 g/L environ, l'élimination ralentit (cinétique de Michaelis-Menten).</p>
   <p class="mute small">Ce modèle ne connaît ni vos médicaments, ni votre fatigue, ni votre état de santé, ni la vitesse à laquelle vous buvez chaque verre. Le taux réel peut être très différent.</p>
   <button class="btn full" id="hw-ok">Fermer</button>`);
   $('#hw-ok').onclick=closeSheet;
@@ -612,9 +665,8 @@ function sheetProfile(id,mandatory,onNew){
   <div class="grid2"><label class="f">Âge<input id="pf-a" type="number" inputmode="numeric" min="14" max="110" value="${esc(p.age)}"></label>
   <label class="f">Poids (kg)<input id="pf-w" type="number" inputmode="decimal" min="30" max="250" value="${esc(p.weight)}"></label></div>
   <label class="f">Taille (cm) <small>facultatif, affine le calcul</small><input id="pf-h" type="number" inputmode="numeric" min="120" max="230" value="${esc(p.height||'')}"></label>
-  <label class="f">Vitesse d'élimination<select id="pf-b">${[[.1,'Lente (0,10 g/L/h)'],[.15,'Moyenne (0,15 g/L/h)'],[.2,'Rapide (0,20 g/L/h)']].map(([v,l])=>`<option value="${v}" ${Math.abs((+p.beta||.15)-v)<.001?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="f">Couleur</label><div class="row" style="margin-top:6px" id="pf-c">${COLORS.map(c=>`<button class="chip ${c===p.color?'on':''}" data-c="${c}" aria-label="Couleur"><span class="dot" style="background:${c};width:18px;height:18px"></span></button>`).join('')}</div>
-  <p class="small mute" style="margin-top:12px">Dans le doute, gardez « Moyenne ». Ces informations restent sur votre téléphone.</p>
+  <p class="small mute" style="margin-top:12px">Ces informations restent sur votre téléphone.</p>
   <div class="${id&&S.profiles.length>1?'grid2':''}">${id&&S.profiles.length>1?'<button class="btn danger" id="pf-del">Supprimer</button>':''}<button class="btn full" id="pf-ok">Enregistrer</button></div>`,mandatory);
   let color=p.color,photo=p.photo||'';
   $('#pf-file').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{photo=await shrink(f,192,.8,true);$('#pf-ph').innerHTML=av({color,photo},44);}catch(e){toast('Image illisible.');}};
@@ -625,7 +677,7 @@ function sheetProfile(id,mandatory,onNew){
     if(!n){toast('Indiquez un prénom ou pseudo.');return;}
     if(!(w>=30&&w<=250)){toast('Indiquez un poids entre 30 et 250 kg.');return;}
     if(!(a>=14&&a<=110)){toast('Indiquez un âge valide.');return;}
-    const q={id:id||uid(),name:n,sex:$('#pf-s').value,age:a,weight:w,height:h>=120&&h<=230?h:'',beta:parseFloat($('#pf-b').value),color,photo};
+    const q={id:id||uid(),name:n,sex:$('#pf-s').value,age:a,weight:w,height:h>=120&&h<=230?h:'',beta:BETA,color,photo};
     if(id){Object.assign(prof(id),q);const s=act();if(s&&s.people.includes(id))snapPeople(s);}else{S.profiles.push(q);if(!S.focus)S.focus=q.id;if(onNew)onNew(q.id);}
     closeSheet();save();
     if(a<18)toast('La vente d\'alcool aux mineurs est interdite. Prenez soin de vous.');
@@ -675,8 +727,9 @@ function sheetAdd(editId,mode){
   const e=editId?s.drinks.find(d=>d.id===editId):null;
   let kind=mode==='meal'?'meal':'drink',sel=e?[e.pid]:[S.focus&&s.people.includes(S.focus)?S.focus:s.people[0]],meal='copieux';
   const F={name:e?e.name:'',cl:e?e.cl:'',abv:e?e.abv:'',t:e?e.t:Date.now(),feel:e?e.feel||0:0,photo:null,photoKey:e?e.photo||null:null,rmPhoto:false,save:false};
-  const all=S.custom.map(c=>({k:'perso',n:c.name,cl:c.cl,abv:c.abv})).concat(PRESETS);
+  const all=S.custom.map(c=>({k:'perso',n:c.name,cl:c.cl,abv:c.abv})).concat(PRESETS,BRANDS);let q='';
   const keyOf=b=>b.n+'|'+b.cl+'|'+b.abv;
+  const findB=k=>all.find(y=>keyOf(y)===k);
   const counts={};for(const x of S.sessions)for(const d of x.drinks){const k=d.name+'|'+d.cl+'|'+d.abv;counts[k]=(counts[k]||0)+1;}
   const used=Object.entries(counts).sort((p,q)=>q[1]-p[1]).map(([k])=>{const[n,cl,abv]=k.split('|');return all.find(b=>keyOf(b)===k)||{k:'perso',n,cl:+cl,abv:+abv};});
   const top=[];for(const b of used.concat(TOP_DEF.map(n=>PRESETS.find(p=>p.n===n)))){if(b&&!top.some(t=>keyOf(t)===keyOf(b)))top.push(b);if(top.length===6)break;}
@@ -685,19 +738,20 @@ function sheetAdd(editId,mode){
   const sel1=b=>{F.name=b.n;F.cl=b.cl;F.abv=b.abv;$('#a-n').value=b.n;$('#a-cl').value=b.cl;$('#a-abv').value=b.abv;
     document.querySelectorAll('[data-pk]').forEach(y=>y.classList.toggle('on',y.dataset.pk===keyOf(b)));pre();};
   const pre=()=>{const el=$('#a-pre');if(!el)return;const cl=parseFloat($('#a-cl').value),a=parseFloat($('#a-abv').value);el.textContent=cl>0&&a>=0?`= ${fx(grams({cl,abv:a}),1)} g d'alcool pur, soit ${fx(std(grams({cl,abv:a})),1)} verre standard`:'';};
-  const listHtml=()=>{const l=all.filter(b=>b.k===cat);return l.length?`<ul class="dlist">${l.map(b=>`<li><button data-pk="${esc(keyOf(b))}" class="${keyOf(b)===F.name+'|'+F.cl+'|'+F.abv?'on':''}">${esc(b.n)}<span>${fx(b.cl,1).replace(',0','')} cl · ${fx(b.abv,1).replace(',0','')} %</span></button></li>`).join('')}</ul>`:'<p class="small mute">Aucune boisson perso. Cochez « Enregistrer dans mes boissons » en bas.</p>';};
+  const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const listHtml=()=>{const l=q?all.filter(b=>norm(b.n).includes(norm(q))).slice(0,40):all.filter(b=>cat==='marque'?b.brand:b.k===cat&&!b.brand);return l.length?`<ul class="dlist">${l.map(b=>`<li><button data-pk="${esc(keyOf(b))}" class="${keyOf(b)===F.name+'|'+F.cl+'|'+F.abv?'on':''}"><span style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;font-weight:600">${ico(b.k)}${esc(b.n)}</span><span>${fx(b.cl,1).replace(',0','')} cl · ${fx(b.abv,1).replace(',0','')} %</span></button></li>`).join('')}</ul>`:(q?'<p class="small mute">Aucune boisson trouvée : saisissez-la ci-dessous.</p>':'<p class="small mute">Aucune boisson perso. Cochez « Enregistrer dans mes boissons » en bas.</p>');};
   const bindPick=()=>document.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{const x=all.find(y=>keyOf(y)===b.dataset.pk)||top.find(y=>keyOf(y)===b.dataset.pk);if(x)sel1(x);});
   const draw=()=>{
     const people=s.people.map(pid=>{const q=personFor(s,pid);return`<button class="chip ${sel.includes(pid)?'on':''}" data-pp="${pid}">${av(q,8)}${esc(q.name)}</button>`}).join('');
     const cur=F.name+'|'+F.cl+'|'+F.abv;
     openSheet(`${e?'<h2 style="margin-top:0">Modifier la consommation</h2>':`<div class="seg" style="margin-right:52px"><button class="${kind==='drink'?'on':''}" data-k="drink">Boisson</button><button class="${kind==='meal'?'on':''}" data-k="meal">Repas</button></div>`}
     ${s.people.length>1?`<label class="f">Pour qui ? ${e?'':'<small>(plusieurs = une tournée)</small>'}</label><div class="row" style="margin-top:6px">${people}</div>`:''}
-    ${kind==='drink'?`${e?'':`<label class="f">Les plus rapides</label><div class="top6">${top.map(b=>`<button class="preset ${keyOf(b)===cur?'on':''}" data-pk="${esc(keyOf(b))}"><b>${esc(b.n)}</b><span>${fx(b.cl,1).replace(',0','')} cl · ${fx(b.abv,1).replace(',0','')} %</span></button>`).join('')}</div>
-      <label class="f" style="margin-top:16px">Toutes les boissons</label><div class="cats" role="tablist">${CATS.map(([k,l])=>`<button class="chip ${k===cat?'on':''}" data-cat="${k}">${l}</button>`).join('')}</div><div id="a-list">${listHtml()}</div>`}
+    ${kind==='drink'?`${e?'':`<label class="f">Les plus rapides</label><div class="top6">${top.map(b=>`<button class="preset ${keyOf(b)===cur?'on':''}" data-pk="${esc(keyOf(b))}">${ico(b.k)}<b>${esc(b.n)}</b><span>${fx(b.cl,1).replace(',0','')} cl · ${fx(b.abv,1).replace(',0','')} %</span></button>`).join('')}</div>
+      <label class="f" style="margin-top:16px">Toutes les boissons</label><input id="a-q" type="search" placeholder="Rechercher : Leffe, mojito, vodka…" autocomplete="off"><div class="cats" role="tablist">${CATS.map(([k,l])=>`<button class="chip ${k===cat?'on':''}" data-cat="${k}">${l}</button>`).join('')}</div><div id="a-list">${listHtml()}</div>`}
       <label class="f">Nom<input id="a-n" value="${esc(F.name)}" maxlength="30"></label>
       <div class="grid2"><label class="f">Quantité (cl)<input id="a-cl" type="number" inputmode="decimal" min="1" max="200" step="0.5" value="${esc(F.cl)}"></label>
       <label class="f">Degré (% vol)<input id="a-abv" type="number" inputmode="decimal" min="0" max="80" step="0.1" value="${esc(F.abv)}"></label></div>
-      <p class="small mute" id="a-pre" style="margin:8px 0 0"></p>
+      <p class="small mute" id="a-pre" style="margin:8px 0 0"></p><p class="small mute" style="margin:2px 0 0">Contenance et degré des marques : valeurs indicatives, vérifiez l'étiquette.</p>
       <label class="f">Ressenti <small>(facultatif)</small></label>
       <div class="feel">${[1,2,3,4,5].map(n=>`<button class="${F.feel===n?'on':''}" data-feel="${n}">${n}<small>${FEEL[n]}</small></button>`).join('')}</div>
       <p class="small mute" style="margin:6px 0 0">Le ressenti ne permet pas d'évaluer son alcoolémie : il sert seulement à le comparer à l'estimation.</p>
@@ -712,7 +766,8 @@ function sheetAdd(editId,mode){
     <div class="${e?'grid2':''}" style="margin-top:16px">${e?'<button class="btn danger" id="a-del">Supprimer</button>':''}<button class="btn full" id="a-ok">${e?'Enregistrer':'Ajouter'}</button></div>`);
     document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{keep();kind=b.dataset.k;draw();});
     document.querySelectorAll('[data-ml]').forEach(b=>b.onclick=()=>{keep();meal=b.dataset.ml;draw();});
-    document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{cat=b.dataset.cat;document.querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('on',x===b));$('#a-list').innerHTML=listHtml();bindPick();});
+    const aq=$('#a-q');if(aq){aq.value=q;aq.oninput=()=>{q=aq.value.trim();$('#a-list').innerHTML=listHtml();bindPick();};}
+    document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{q='';if(aq)aq.value='';cat=b.dataset.cat;document.querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('on',x===b));$('#a-list').innerHTML=listHtml();bindPick();});
     document.querySelectorAll('[data-feel]').forEach(b=>b.onclick=()=>{const n=+b.dataset.feel;F.feel=F.feel===n?0:n;document.querySelectorAll('[data-feel]').forEach(x=>x.classList.toggle('on',+x.dataset.feel===F.feel));});
     document.querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{const id=b.dataset.pp;if(e){sel=[id];}else sel=sel.includes(id)?sel.filter(x=>x!==id):sel.concat(id);document.querySelectorAll('[data-pp]').forEach(x=>x.classList.toggle('on',sel.includes(x.dataset.pp)));});
     document.querySelectorAll('[data-ago]').forEach(b=>b.onclick=()=>{F.t=Date.now()-b.dataset.ago*MIN;$('#a-t').value=toInput(F.t);});
@@ -867,46 +922,85 @@ async function sheetStory(id){
   $('#st-one').onclick=()=>share([cur]);$('#st-all').onclick=()=>share(urls.map((_,i)=>i));
 }
 
-/* ===================== Amis ===================== */
-let FR={},unsubFriends=null;
-function friendsSubscribe(){
-  if(unsubFriends){unsubFriends();unsubFriends=null;}FR={};
-  const codes=S.friends.map(f=>f.code).slice(0,30);
-  if(!DB.db||!codes.length)return;
-  unsubFriends=DB.db.collection('party').where('fcode','in',codes).onSnapshot(snap=>{FR={};for(const d of snap.docs){if(d.id===DB.uid)continue;const v=d.data();if(v&&v.fcode)FR[v.fcode]=v;}if(tab==='home')render();},()=>{});
+/* ===================== Amis (réciproques : demande, puis acceptation) =====================
+   users/{uid} : annuaire {fcode, name, color}   freq/{from_uid}_{to_code} : demande {from, fromCode, fromName, to, status}
+   fst/{uid}   : mon taux, lisible seulement par les codes de la liste allow (amis acceptés) */
+let FR={},REQ_IN=[],REQ_OUT=[],unsubF=[],seenReq=new Set(),friendWarned=new Set();
+function myName(){const p=prof(S.focus);return p?p.name:'Ami';}
+function friends(){const out=[];
+  for(const r of REQ_OUT)if(r.status==='accepted')out.push({code:r.to,uid:okOwner(r.toUid)?r.toUid:'',name:String(r.toName||'Ami').slice(0,24),rid:r.id});
+  for(const r of REQ_IN)if(r.status==='accepted'&&!out.some(f=>f.code===r.fromCode))out.push({code:String(r.fromCode||''),uid:okOwner(r.from)?r.from:'',name:String(r.fromName||'Ami').slice(0,24),rid:r.id});
+  return out;}
+async function publishUser(){if(!DB.db||!DB.uid)return;const p=prof(S.focus);try{await DB.db.doc('users/'+DB.uid).set({fcode:S.fcode,name:p?p.name:'',color:p?p.color:'#888',updated:Date.now()});}catch(e){}}
+let fstT=null,lastFst='';
+function fstPublish(){
+  if(!DB.db||!DB.uid)return;clearTimeout(fstT);
+  fstT=setTimeout(async()=>{const allow=S.sharePause?[]:friends().map(f=>f.code).filter(Boolean).slice(0,50);
+    let me=null;if(allow.length){const p=prof(S.focus),s=act(),inS=!!(s&&p&&s.people.includes(p.id)),ps=personalSim(S.focus),sm=ps.sim,c=[];if(sm)for(let i=0;i<sm.c.length&&c.length<900;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
+      me={name:p?p.name:'Ami',color:p?p.color:'#888',t0:sm?sm.t0:0,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:ps.drinks.map(d=>({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel||0})),title:inS?s.title:'',start:inS?s.start:0,active:inS};}
+    const doc={fcode:S.fcode,allow,me,updated:Date.now()};const k=JSON.stringify({...doc,updated:0});if(k===lastFst)return;
+    try{await DB.db.doc('fst/'+DB.uid).set(doc);lastFst=k;}catch(e){}},1500);
 }
+function friendsSubscribe(){
+  unsubF.forEach(u=>{try{u();}catch(e){}});unsubF=[];
+  if(!DB.db||!DB.uid)return;
+  const rer=()=>{fstPublish();if(tab==='home')render();};
+  unsubF.push(DB.db.collection('freq').where('from','==',DB.uid).onSnapshot(sn=>{const prev=new Set(REQ_OUT.filter(r=>r.status==='accepted').map(r=>r.id));REQ_OUT=sn.docs.map(d=>({id:d.id,...d.data()}));
+    for(const r of REQ_OUT)if(r.status==='accepted'&&!prev.has(r.id)&&seenReq.has('o'+r.id))notify('Demande acceptée',String(r.toName||'Votre ami')+' a accepté votre demande d\'ami.');
+    REQ_OUT.forEach(r=>seenReq.add('o'+r.id));rer();},()=>{}));
+  unsubF.push(DB.db.collection('freq').where('to','==',S.fcode).onSnapshot(sn=>{REQ_IN=sn.docs.map(d=>({id:d.id,...d.data()}));
+    for(const r of REQ_IN)if(r.status==='pending'&&!seenReq.has('i'+r.id)){seenReq.add('i'+r.id);notify('Nouvelle demande d\'ami',String(r.fromName||'Quelqu\'un')+' veut suivre votre taux estimé, et partager le sien.');}
+    rer();},()=>{}));
+  unsubF.push(DB.db.collection('fst').where('allow','array-contains',S.fcode).onSnapshot(sn=>{FR={};for(const d of sn.docs){if(d.id===DB.uid)continue;const v=d.data();if(v&&v.fcode)FR[v.fcode]=v;}
+    const now=Date.now();for(const [c,v] of Object.entries(FR)){const x=v.me?toSeries(v.me):null,val=x&&x.sim?at(x.sim,now):0;if(val>=0.5&&!friendWarned.has(c)){friendWarned.add(c);notify((x?x.name:'Un ami')+' dépasse 0,5 g/L estimés','Ne la ou le laissez pas prendre le volant.');}if(val<0.4)friendWarned.delete(c);}
+    if(tab==='home')render();},()=>{}));
+}
+async function sendRequest(code){
+  if(!DB.db||!DB.uid){toast('Connexion indisponible pour le moment.');return false;}
+  try{const sn=await DB.db.collection('users').where('fcode','==',code).limit(1).get();if(sn.empty){toast('Aucun téléphone avec ce code ami.');return false;}
+    await DB.db.doc('freq/'+DB.uid+'_'+code).set({from:DB.uid,fromCode:S.fcode,fromName:myName(),to:code,status:'pending',t:Date.now()});
+    toast('Demande envoyée à '+String((sn.docs[0].data()||{}).name||'votre ami')+'.');return true;}catch(e){toast('Envoi impossible : réessayez plus tard.');return false;}
+}
+async function answerRequest(r,ok){
+  try{if(ok)await DB.db.doc('freq/'+r.id).update({status:'accepted',toName:myName(),toUid:DB.uid});else await DB.db.doc('freq/'+r.id).delete();toast(ok?'Vous êtes maintenant amis.':'Demande refusée.');}catch(e){toast('Action impossible : réessayez.');}
+}
+async function removeFriend(rid){try{await DB.db.doc('freq/'+rid).delete();toast('Ami retiré.');}catch(e){toast('Action impossible : réessayez.');}}
 function renderFriends(){
   const box=document.createElement('div');$('#v-home').appendChild(box);const now=Date.now();
-  const rows=S.friends.map(f=>{const v=FR[f.code],me=v&&v.me,x=me?toSeries(me):null;const name=f.nick||(me&&me.name)||'Ami';
-    if(!me)return`<li><span class="dot" style="background:#555"></span><span class="grow"><b>${esc(name)}</b><br><span class="small mute">${DB.db?'Partage non activé ou hors ligne':'Connexion indisponible'}</span></span><button class="iconbtn" data-rmf="${esc(f.code)}" aria-label="Retirer">×</button></li>`;
+  const fl=friends(),pend=REQ_IN.filter(r=>r.status==='pending'),sent=REQ_OUT.filter(r=>r.status==='pending');
+  const nick=c=>(S.nicks||{})[c];
+  const rows=fl.map(f=>{const v=FR[f.code],me=v&&v.me,x=me?toSeries(me):null;const name=nick(f.code)||f.name;
+    if(!me)return`<li><span class="dot" style="background:#555"></span><span class="grow"><b>${esc(name)}</b><br><span class="small mute">${S.sharePause?'':'Partage en pause ou hors ligne'}</span></span><button class="iconbtn" data-rmf="${esc(f.rid)}" aria-label="Retirer">×</button></li>`;
     const val=x&&x.sim?at(x.sim,now):0,col=zoneOf(val)[0];
     return`<li><span class="dot" style="background:${x?x.color:'#888'}"></span><span class="grow"><b>${esc(name)}</b><br><span class="small mute">${me.active?'En soirée'+(me.start?' depuis '+hm(+me.start):'')+' · '+(x?x.drinks.length:0)+' verre(s)':'Pas de soirée en cours'}${x&&x.sim&&x.sim.peak?' · pic estimé '+fx(x.sim.peak):''}</span>
-      ${val>=2.5?'<div class="fr-warn">Prenez de ses nouvelles. Urgences : 15 ou 112.</div>':val>=0.5?'<div class="fr-warn">Ne la ou le laissez pas prendre le volant.</div>':''}</span><b style="color:${col};white-space:nowrap">${fx(val)} g/L</b><button class="iconbtn" data-rmf="${esc(f.code)}" aria-label="Retirer">×</button></li>`;}).join('');
+      ${val>=2.5?'<div class="fr-warn">Prenez de ses nouvelles. Urgences : 15 ou 112.</div>':val>=0.5?'<div class="fr-warn">Ne la ou le laissez pas prendre le volant.</div>':''}</span><b style="color:${col};white-space:nowrap">${fx(val)} g/L</b><button class="iconbtn" data-rmf="${esc(f.rid)}" aria-label="Retirer">×</button></li>`;}).join('');
   box.innerHTML=`<div class="row between"><h2>Mes amis</h2><button class="chip" id="fr-me">Mon code ami</button></div>
-  <div class="card">${S.friends.length?`<ul class="list">${rows}</ul>`:'<p class="small mute" style="margin:0">Ajoutez un ami avec son code ami pour suivre son taux estimé. Il doit d\'abord accepter de le partager.</p>'}
+  ${pend.length?`<div class="card" style="border-color:var(--coral)"><h3>Demandes reçues</h3><ul class="list">${pend.map(r=>`<li><span class="grow"><b>${esc(String(r.fromName||'Quelqu\'un').slice(0,24))}</b><br><span class="small mute">veut que vous partagiez vos taux estimés</span></span><button class="chip" data-no="${esc(r.id)}">Refuser</button><button class="chip on" data-ok="${esc(r.id)}">Accepter</button></li>`).join('')}</ul></div>`:''}
+  <div class="card">${fl.length?`<ul class="list">${rows}</ul>`:'<p class="small mute" style="margin:0">Envoyez une demande avec le code ami de quelqu\'un. Une fois acceptée, vous voyez chacun le taux estimé de l\'autre.</p>'}
+  ${sent.length?`<p class="small mute" style="margin:10px 0 0">En attente : ${sent.map(r=>esc(r.to)).join(', ')}</p>`:''}
   <button class="btn ghost full" id="fr-add" style="margin-top:10px">Ajouter un ami</button>
-  <p class="small mute" style="margin:10px 0 0">Vous partagez votre taux : <b style="color:${S.shareFriends?'var(--coral)':'var(--mute)'}">${S.shareFriends?'oui':'non'}</b>. Estimations indicatives : elles ne disent jamais si quelqu'un peut conduire.</p></div>`;
-  box.querySelectorAll('[data-rmf]').forEach(b=>b.onclick=()=>{S.friends=S.friends.filter(f=>f.code!==b.dataset.rmf);save();friendsSubscribe();});
+  <p class="small mute" style="margin:10px 0 0">${S.sharePause?'Partage de votre taux en pause.':'Vos amis acceptés voient votre taux estimé.'} Estimations indicatives : elles ne disent jamais si quelqu'un peut conduire.</p></div>`;
+  box.querySelectorAll('[data-rmf]').forEach(b=>b.onclick=()=>confirmSheet('Retirer cet ami ?','Vous ne verrez plus vos taux respectifs.','Retirer',()=>removeFriend(b.dataset.rmf)));
+  box.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>{const r=REQ_IN.find(x=>x.id===b.dataset.ok);if(r)answerRequest(r,true);});
+  box.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>{const r=REQ_IN.find(x=>x.id===b.dataset.no);if(r)answerRequest(r,false);});
   $('#fr-add').onclick=sheetAddFriend;$('#fr-me').onclick=sheetMyCode;
 }
 function sheetAddFriend(){
-  openSheet(`<h2 style="margin-top:0">Ajouter un ami</h2><p class="small mute">Demandez-lui son code ami (Accueil, « Mon code ami »). Vous verrez son taux seulement s'il a activé le partage.</p>
+  openSheet(`<h2 style="margin-top:0">Ajouter un ami</h2><p class="small mute">Demandez-lui son code ami (Accueil, « Mon code ami »). Il recevra votre demande et pourra l'accepter ou la refuser.</p>
   <label class="f">Code ami<input id="af-c" maxlength="8" autocapitalize="characters" placeholder="Ex. K7P2QX9M"></label>
   <label class="f">Surnom <small>(facultatif)</small><input id="af-n" maxlength="24"></label>
-  <button class="btn full" id="af-ok" style="margin-top:14px">Ajouter</button>`);
-  $('#af-ok').onclick=()=>{const c=$('#af-c').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==8){toast('Le code ami fait 8 caractères.');return;}
-    if(c===S.fcode){toast('C\'est votre propre code.');return;}if(S.friends.some(f=>f.code===c)){toast('Déjà dans vos amis.');return;}
-    if(S.friends.length>=30){toast('30 amis maximum.');return;}
-    S.friends.push({code:c,nick:$('#af-n').value.trim()});closeSheet();save();friendsSubscribe();toast('Ami ajouté.');};
+  <button class="btn full" id="af-ok" style="margin-top:14px">Envoyer la demande</button>`);
+  $('#af-ok').onclick=async()=>{const c=$('#af-c').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==8){toast('Le code ami fait 8 caractères.');return;}
+    if(c===S.fcode){toast('C\'est votre propre code.');return;}if(friends().some(f=>f.code===c)){toast('Déjà dans vos amis.');return;}
+    const n=$('#af-n').value.trim();if(await sendRequest(c)){if(n){S.nicks=S.nicks||{};S.nicks[c]=n;save();}closeSheet();}};
 }
 function sheetMyCode(){
   const p=prof(S.focus);
   openSheet(`<h2 style="margin-top:0">Mon code ami</h2><div class="code" style="margin:6px 0 12px">${esc(S.fcode)}</div>
-  <label class="toggle"><span><b>Partager mon taux avec mes amis</b><br><span class="small mute">Profil partagé : ${esc(p?p.name:'')}</span></span><input type="checkbox" id="mc-on" ${S.shareFriends?'checked':''}></label>
-  <p class="small mute">Si vous activez le partage, les personnes qui ont ce code voient votre prénom, vos boissons et votre courbe estimée, pendant la soirée et jusqu'à 24 h après. Jamais votre poids ni votre âge. Vous pouvez l'arrêter à tout moment.</p>
-  <div class="grid2"><button class="btn ghost" id="mc-new">Changer de code</button><button class="btn" id="mc-copy">Copier le code</button></div>`);
-  $('#mc-on').onchange=e=>{S.shareFriends=e.target.checked;save();toast(S.shareFriends?'Partage activé.':'Partage arrêté.');};
-  $('#mc-new').onclick=()=>{S.fcode=newCode(8);lastParty='';save();sheetMyCode();toast('Nouveau code : l\'ancien ne marche plus.');};
+  <p class="small mute">Donnez ce code à un ami : il vous envoie une demande, vous l'acceptez ou la refusez. Une fois amis, chacun voit le prénom, les boissons et la courbe estimée de l'autre (profil partagé : ${esc(p?p.name:'')}), jamais le poids ni l'âge.</p>
+  <label class="toggle"><span><b>Mettre en pause le partage de mon taux</b></span><input type="checkbox" id="mc-pause" ${S.sharePause?'checked':''}></label>
+  <button class="btn full" id="mc-copy" style="margin-top:10px">Copier le code</button>`);
+  $('#mc-pause').onchange=e=>{S.sharePause=e.target.checked;save();toast(S.sharePause?'Partage en pause.':'Partage repris.');};
   $('#mc-copy').onclick=async()=>{try{await navigator.clipboard.writeText(S.fcode);toast('Code copié.');}catch(e){toast('Code : '+S.fcode);}};
 }
 function sheetCompare(ids){
@@ -939,7 +1033,7 @@ async function exportFile(name,data,type){
 function importFile(f){
   if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.profiles)||!Array.isArray(d.sessions))throw 0;
-    confirmSheet('Remplacer les données ?','Les données actuelles de ce téléphone seront remplacées par la sauvegarde.','Importer',()=>{S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);fixState();save();friendsSubscribe();toast('Sauvegarde importée.');});
+    confirmSheet('Remplacer les données ?','Les données actuelles de ce téléphone seront remplacées par la sauvegarde.','Importer',()=>{S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);fixState();save();publishUser();friendsSubscribe();toast('Sauvegarde importée.');});
   }catch(e){toast('Ce fichier n\'est pas une sauvegarde Party People.');}};
   r.readAsText(f);
 }
@@ -948,21 +1042,32 @@ function importFile(f){
 let lastWater=Date.now(),lastLog=Date.now(),alerted=new Set();
 let toastT;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),4200);}
+function notify(title,body){
+  toast(title+(body?' : '+body:''));buzz();
+  try{if(!('Notification' in window)||Notification.permission!=='granted'||!document.hidden)return;
+    if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,icon:'icon-192.png',badge:'icon-192.png',tag:title})).catch(()=>{});
+    else new Notification(title,{body});}catch(e){}
+}
+async function askNotif(){
+  try{if(!('Notification' in window)){toast('Les notifications ne sont pas disponibles ici. Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil.');return;}
+    const r=await Notification.requestPermission();toast(r==='granted'?'Notifications activées.':'Notifications refusées : réactivez-les dans les réglages du téléphone.');render();}catch(e){toast('Les notifications ne sont pas disponibles ici.');}
+}
 function buzz(){try{navigator.vibrate&&navigator.vibrate([120,60,120]);}catch(e){}}
 function autoClose(){const s=act();if(!s)return false;const c=autoCloseAt(s);if(Date.now()<c)return false;const last=Math.max(c,...s.drinks.map(d=>d.t));endSession(last);toast('La soirée « '+s.title+' » a été clôturée automatiquement à 8 h et rangée dans l\'historique.');return true;}
 setInterval(()=>{
   if(autoClose())return;
   const s=act();if(!s)return;const now=Date.now(),st=S.settings;
-  if(st.water&&now-lastWater>=st.waterMin*MIN){lastWater=now;toast('Pensez à boire un grand verre d\'eau.');buzz();}
-  if(st.log&&now-lastLog>=st.logMin*MIN){lastLog=now;toast('Avez-vous noté toutes vos consommations ?');}
+  if(st.water&&now-lastWater>=st.waterMin*MIN){lastWater=now;notify('Pensez à l\'eau','Buvez un grand verre d\'eau.');}
+  if(st.log&&now-lastLog>=st.logMin*MIN){lastLog=now;notify('Party People','Avez-vous noté toutes vos consommations ?');}
   if(st.alert)for(const pid of s.people){const v=at(simFor(s,pid),now),k=s.id+pid;
-    if(v>=st.alertAt&&!alerted.has(k)){alerted.add(k);toast(`${personFor(s,pid).name} : l'estimation dépasse ${fx(st.alertAt,1)} g/L. Faites une pause, buvez de l'eau, ne prenez pas le volant.`);buzz();}
+    if(v>=st.alertAt&&!alerted.has(k)){alerted.add(k);notify(`${personFor(s,pid).name} : plus de ${fx(st.alertAt,1)} g/L estimés`,'Faites une pause, buvez de l\'eau, ne prenez pas le volant.');}
     if(v<st.alertAt*0.8)alerted.delete(k);}
   if(tab==='home'||tab==='party')render();
 },30000);
 
 /* ===================== Sauvegarde en ligne et soirée partagée ===================== */
 const DB={db:null,uid:null,tried:false,saved:false,ro:false};
+let lastUserFocus=null;
 let R={},unsubParty=null,cloudT=null,partyT=null,lastCloud='',lastParty='';
 function cloudSave(){
   if(!DB.db||!DB.uid)return;clearTimeout(cloudT);
@@ -972,20 +1077,17 @@ function cloudSave(){
 function curveOf(s,pid){const q=personFor(s,pid),sm=simFor(s,pid);const c=[];if(sm)for(let i=0;i<sm.c.length&&c.length<900;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
   return{name:q.name,color:q.color,t0:sm?sm.t0:s.start,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:s.drinks.filter(d=>d.pid===pid).map(d=>({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel||0,...(d.photo?{ph:d.photo}:{})}))};}
 function livePayload(){
-  const s=act(),out={code:S.party&&s?S.party.code:null,fcode:S.shareFriends?S.fcode:null,updated:Date.now(),people:[],me:null,meta:null};
+  const s=act(),out={code:S.party&&s?S.party.code:null,updated:Date.now(),people:[],meta:null};
   if(out.code)out.meta={title:s.title,start:s.start,mt:s.mt||0,endAll:s.endAll||0};
   else if(S.endAllDoc&&Date.now()-S.endAllDoc.at<10*MIN){out.code=S.endAllDoc.code;out.meta=S.endAllDoc.meta;out.people=S.endAllDoc.people;}
   if(out.code)out.people=out.people||[];
   if(out.code&&s&&S.party)out.people=s.people.map(pid=>curveOf(s,pid));
-  if(out.fcode){const me=S.focus,p=prof(me);let ss=s&&s.people.includes(me)?s:null;
-    const pss=personalSim(me),sm=pss.sim,c=[];if(sm)for(let i=0;i<sm.c.length&&c.length<900;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
-    out.me={name:p?p.name:'Ami',color:p?p.color:'#888',t0:sm?sm.t0:0,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:pss.drinks.map(d=>({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel||0})),title:ss?ss.title:'',start:ss?ss.start:0,active:!!ss};}
   return out;
 }
 function partyPublish(){
   if(!DB.db||!DB.uid||DB.ro)return;clearTimeout(partyT);
   partyT=setTimeout(async()=>{const p=livePayload();
-    if(!p.code&&!p.fcode){if(lastParty!=='none'){try{await DB.db.doc('party/'+DB.uid).delete();lastParty='none';}catch(e){}}return;}
+    if(!p.code){if(lastParty!=='none'){try{await DB.db.doc('party/'+DB.uid).delete();lastParty='none';}catch(e){}}return;}
     const k=JSON.stringify({...p,updated:0});if(k===lastParty)return;
     try{await DB.db.doc('party/'+DB.uid).set(p);lastParty=k;uploadPhotos(p);}catch(e){if(e&&e.code==='invalid_argument'){DB.ro=true;renderShare();}}},1500);
 }
@@ -1007,7 +1109,7 @@ function syncMeta(){
   s.mt=+best.mt;
   if(typeof best.title==='string'&&best.title.trim())s.title=best.title.trim().slice(0,60);
   if(+best.start>0&&+best.start<=Date.now())s.start=+best.start;
-  if(+best.endAll>0){s.endAll=+best.endAll;endSession(Math.max(+best.endAll,s.start),true);toast('La soirée a été terminée pour tout le monde.');return true;}
+  if(+best.endAll>0){s.endAll=+best.endAll;endSession(Math.max(+best.endAll,s.start),true);notify('Soirée terminée','La soirée a été terminée pour tout le monde.');return true;}
   save();return true;
 }
 function partyJoin(code,creator){const s=act();if(s){s.mt=creator?Date.now():0;}S.party={code};lastParty='';save();partySubscribe();toast(creator?'Code créé : '+code:'Soirée rejointe : '+code);}
@@ -1030,7 +1132,10 @@ function partyLeave(silent){
       if(DB.uid){const snap=await db.doc('data/users/'+DB.uid+'/state').get().catch(()=>null);
         if(snap&&snap.exists){const r=snap.data();if(r&&+r.updated>S.updated){try{const d=JSON.parse(r.json);S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);localStorage.setItem(KEY,JSON.stringify(S));lastCloud=r.json;toast('Données restaurées depuis votre sauvegarde.');if(!$('#ov').classList.contains('on')||!S.profiles.length)closeSheet();}catch(e){}}}
         else cloudSave();}
-      fixState();if(S.party)partySubscribe();partyPublish();friendsSubscribe();
+      fixState();if(S.party)partySubscribe();partyPublish();
+      if(DB.uid){await publishUser();lastUserFocus=S.focus;
+        if(Array.isArray(S.friends)&&S.friends.length){for(const f of S.friends.splice(0))if(f&&f.code){await sendRequest(f.code);if(f.nick){S.nicks=S.nicks||{};S.nicks[f.code]=f.nick;}}save();}
+        friendsSubscribe();fstPublish();}
     }
   }catch(e){DB.tried=true;}
   render();
