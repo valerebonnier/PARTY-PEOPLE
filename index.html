@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Party People">
+<title>Party People</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calme et nocturne, une amie lucide à côté de vous en soirée, jamais un jeu.
+   IDEA: le cadran d'un instrument de bord éclairé la nuit, qui affiche une estimation.
+   PICTURE: une grande jauge en demi-cercle et la courbe de la soirée.
+   COLOUR and TYPE: nuit charbon #0f1115, corail #ff7a59, bleu ciel #6fb7ff, jaune #ffd23f; Unbounded pour les chiffres, Manrope pour le texte.
+   LAYOUT: une colonne de téléphone, barre d'onglets en bas avec bouton + central. */
+:root{color-scheme:dark;--bg:#0f1115;--panel:#181b22;--panel2:#20242d;--line:#2c313c;--ink:#eef0f4;--mute:#9aa1ae;--coral:#ff7a59;--sky:#6fb7ff;--sun:#ffd23f;--warn:#ff5a4e;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 Manrope,system-ui,-apple-system,sans-serif;overflow-x:clip;padding-bottom:calc(96px + var(--safe-b))}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
+h1{font:700 26px/1.1 Unbounded,Manrope,sans-serif}
+h2{font:700 19px/1.2 Unbounded,Manrope,sans-serif;margin:26px 0 12px}
+h3{font-size:16px;font-weight:800}
+p{margin:0 0 10px}
+.wrap{max-width:640px;margin:0 auto;padding:calc(10px + var(--safe-t)) 16px 0}
+header.top{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:6px}
+.caveat{font-size:13px;color:var(--mute);border-left:3px solid var(--sun);padding:2px 0 2px 10px;margin:4px 0 16px}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 14px;font:600 15px Manrope,sans-serif;min-height:40px;cursor:pointer}
+.chip.on{border-color:var(--coral);background:#3a211b}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.mute{color:var(--mute)}.small{font-size:13px}
+.big{font:700 clamp(40px,13vw,60px)/1 Unbounded,sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.unit{font:600 18px Manrope;color:var(--mute);margin-left:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--panel2);border-radius:14px;padding:10px 12px}
+.stat b{display:block;font:700 18px Unbounded,sans-serif;white-space:nowrap}
+.stat span{font-size:13px;color:var(--mute)}
+.gauge{width:100%;max-width:360px;display:block;margin:0 auto}
+.zone{font-weight:800;text-align:center;margin-top:-4px}
+.fig{position:relative;height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.sm{height:180px}
+button{font:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:14px;border:0;background:var(--coral);color:#1b0f0b;font-weight:800;cursor:pointer}
+.btn.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:#3a1717;color:#ffb3ac;border:1px solid #5b2626}
+.btn.full{width:100%}
+.btn:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible,.tab:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+label.f{display:block;margin:12px 0 0;font-weight:700;font-size:14px}
+label.f small{font-weight:400;color:var(--mute)}
+input,select{width:100%;min-height:46px;margin-top:6px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);padding:0 12px;font:16px Manrope,sans-serif}
+input[type=checkbox]{width:22px;min-height:22px;margin:0;accent-color:var(--coral)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:8px}
+.preset{text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:14px;padding:10px 12px;cursor:pointer;min-height:58px}
+.preset b{display:block;font-size:15px}.preset span{font-size:13px;color:var(--mute)}
+.preset.on{border-color:var(--coral)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list .t{font:600 15px Unbounded,sans-serif;white-space:nowrap;width:58px}
+.list .grow{flex:1}
+.iconbtn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:12px;min-width:44px;min-height:44px;cursor:pointer}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(15,17,21,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 8px calc(6px + var(--safe-b));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center}
+.tab{background:none;border:0;color:var(--mute);font:700 12px Manrope;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:52px;justify-content:center;cursor:pointer}
+.tab svg{width:24px;height:24px}
+.tab.on{color:var(--ink)}
+.tab.on svg{color:var(--coral)}
+.plus{justify-self:center;width:62px;height:62px;border-radius:50%;background:var(--coral);border:4px solid var(--bg);color:#1b0f0b;margin-top:-26px;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 20px rgba(255,122,89,.35)}
+.plus svg{width:30px;height:30px}
+.view{display:none}.view.on{display:block}
+.overlay{position:fixed;inset:0;background:rgba(5,6,8,.72);z-index:40;display:none;align-items:flex-end;justify-content:center}
+.overlay.on{display:flex}
+.sheet{background:var(--bg);border:1px solid var(--line);border-bottom:0;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(20px + var(--safe-b))}
+.sheet .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel2);border-radius:12px;padding:4px;gap:4px}
+.seg button{min-height:40px;border:0;border-radius:9px;background:none;color:var(--mute);font-weight:800;cursor:pointer}
+.seg button.on{background:var(--panel);color:var(--ink)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + var(--safe-b));z-index:60;background:#262a33;border:1px solid var(--line);color:var(--ink);padding:12px 16px;border-radius:14px;max-width:min(92vw,520px);box-shadow:0 10px 30px rgba(0,0,0,.4);display:none}
+.toast.on{display:block;animation:up .25s ease}
+@keyframes up{from{opacity:0;transform:translate(-50%,10px)}}
+@media (prefers-reduced-motion:reduce){.toast.on{animation:none}}
+.warnbox{background:#2b1512;border:1px solid #5b2a22;border-radius:16px;padding:14px;margin-bottom:14px}
+.warnbox h3{color:#ffb3a1;margin-bottom:6px}
+.prev li{margin-bottom:8px}
+.bars .b{display:grid;grid-template-columns:62px minmax(0,1fr) 44px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.bars .track{background:var(--panel2);border-radius:6px;height:16px;position:relative;overflow:hidden}
+.bars .fill{position:absolute;inset:0 auto 0 0;background:var(--sky);border-radius:6px}
+.bars .fill.over{background:var(--coral)}
+.bars .n{text-align:right;font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mute);margin-top:8px}
+.empty{text-align:center;padding:26px 10px}
+.empty p{color:var(--mute)}
+.code{font:700 34px Unbounded,sans-serif;letter-spacing:.12em}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.r,th.r{text-align:right;white-space:nowrap}
+textarea{width:100%;min-height:160px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px;font:13px/1.4 ui-monospace,monospace}
+.sel{width:22px;height:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1 id="title">Party People</h1>
+    <button class="chip" id="who" aria-label="Changer de profil"></button>
+  </header>
+  <p class="caveat">Estimation théorique, jamais une mesure. Ne l'utilisez jamais pour décider de prendre le volant.</p>
+
+  <section class="view on" id="v-home"></section>
+  <section class="view" id="v-party"></section>
+  <section class="view" id="v-hist"></section>
+  <section class="view" id="v-prof"></section>
+</div>
+
+<nav class="tabs" aria-label="Navigation">
+  <button class="tab on" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18a8 8 0 0 1 16 0"/><path d="M12 18l4-5"/></svg>Accueil</button>
+  <button class="tab" data-tab="party"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l-1 7a4 4 0 0 1-8 0z"/><path d="M12 14v6M8 21h8"/></svg>Soirée</button>
+  <button class="plus" id="plus" aria-label="Ajouter une consommation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="tab" data-tab="hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Historique</button>
+  <button class="tab" data-tab="prof"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Profil</button>
+</nav>
+
+<div class="overlay" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/* ===================== Utilitaires ===================== */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const pad=n=>String(n).padStart(2,'0');
+const H=36e5,MIN=6e4;
+const fx=(v,d=2)=>Number(v).toFixed(d).replace('.',',');
+const hm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const dateFr=ms=>new Date(ms).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+const whenFr=ms=>{const t=new Date(),d=new Date(ms);const diff=Math.round((new Date(d.toDateString())-new Date(t.toDateString()))/864e5);return (diff===0?'':diff===1?'demain ':diff===-1?'hier ':dateFr(ms)+' ')+hm(ms)};
+const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return Math.floor(m/60)+' h '+pad(m%60)};
+const toInput=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
+const fromInput=s=>{const t=new Date(s).getTime();return isNaN(t)?Date.now():t};
+const use=n=>{try{return window.claude&&typeof window.claude.use==='function'?window.claude.use(n):Promise.resolve(null);}catch(e){return Promise.resolve(null);}};
+const COLORS=['#ff7a59','#6fb7ff','#ffd23f','#c58cff','#5fd4c4','#ff8fb1','#a8e06a','#ffb86b'];
+
+/* ===================== Boissons prédéfinies ===================== */
+const PRESETS=[
+ {k:'biere',n:'Bière (demi)',cl:25,abv:5},
+ {k:'biere',n:'Pinte',cl:50,abv:5},
+ {k:'biere',n:'Bière forte',cl:33,abv:8},
+ {k:'biere',n:'Cidre',cl:25,abv:5},
+ {k:'vin',n:'Vin rouge',cl:12.5,abv:13},
+ {k:'vin',n:'Vin blanc / rosé',cl:12.5,abv:12},
+ {k:'champ',n:'Champagne',cl:12,abv:12},
+ {k:'cock',n:'Mojito',cl:25,abv:7},
+ {k:'cock',n:'Spritz',cl:20,abv:8},
+ {k:'cock',n:'Gin tonic',cl:25,abv:6},
+ {k:'cock',n:'Punch',cl:20,abv:12},
+ {k:'spir',n:'Shot',cl:3,abv:40},
+ {k:'spir',n:'Whisky / rhum',cl:4,abv:40},
+ {k:'spir',n:'Pastis',cl:2,abv:45},
+ {k:'spir',n:'Liqueur',cl:4,abv:20},
+ {k:'autre',n:'Hard seltzer',cl:33,abv:4.5}
+];
+const ETH=0.789;
+const grams=d=>d.cl*10*(d.abv/100)*ETH;
+const std=g=>g/10; // verre standard français = 10 g d'alcool pur
+
+/* ===================== Moteur de calcul =====================
+   Hypothèses (indicatives) :
+   - Volume de distribution : formule de Watson (eau corporelle) si âge et taille sont connus,
+     sinon Widmark avec r = 0,7 (modèle homme) / 0,6 (modèle femme).
+   - Absorption progressive de chaque verre, d'ordre 1 (constante ka), ralentie et réduite par un repas.
+   - Élimination d'ordre 0 (bêta, g/L/h), 0,15 par défaut, réglable 0,10 à 0,20.
+   - Pas de calcul : 1 minute. */
+const MEAL={jeun:{ka:4,F:1,l:'à jeun'},leger:{ka:2.8,F:.92,l:'collation'},copieux:{ka:1.8,F:.85,l:'repas complet'}};
+const KM=0.05; // Michaelis-Menten : l'élimination ralentit aux très faibles taux
+function vd(p){
+  const w=+p.weight||70;
+  if(p.height&&p.age){
+    const tbw=p.sex==='f'?-2.097+0.1069*p.height+0.2466*w:2.447-0.09516*p.age+0.1074*p.height+0.3362*w;
+    if(tbw>10) return tbw/0.8;
+  }
+  return w*(p.sex==='f'?0.6:0.7);
+}
+function mealState(t,meals){
+  let s='jeun';
+  for(const m of meals){const dh=(t-m.t)/H;
+    if(m.size==='copieux'&&dh>=-0.5&&dh<=4) s='copieux';
+    else if(m.size==='leger'&&dh>=-0.5&&dh<=2&&s!=='copieux') s='leger';}
+  return s;
+}
+function simulate(p,drinks,meals){
+  if(!drinks.length) return null;
+  const V=vd(p),beta=+p.beta||0.15;
+  const ds=drinks.map(d=>{const m=MEAL[mealState(d.t,meals)];return{t:d.t,dose:grams(d)*m.F/V,ka:m.ka}}).sort((a,b)=>a.t-b.t);
+  const t0=Math.floor(ds[0].t/MIN)*MIN, tLast=ds[ds.length-1].t;
+  const c=[0];let cur=0,peak=0,peakT=t0,t=t0,zeroAt=null;
+  const end=t0+72*H;
+  while(t<end){
+    let inc=0,rest=0;
+    for(const d of ds){ if(d.t>t) {rest+=d.dose;continue;}
+      const a=(t-d.t)/H,b=(t+MIN-d.t)/H;
+      inc+=d.dose*(Math.exp(-d.ka*a)-Math.exp(-d.ka*b));
+      rest+=d.dose*Math.exp(-d.ka*b);}
+    cur=Math.max(0,cur+inc-beta*1.1*cur/(KM+cur)/60);
+    t+=MIN;c.push(cur);
+    if(cur>peak){peak=cur;peakT=t;}
+    if(t>tLast&&cur<=0.005&&rest<0.002){zeroAt=t;break;}
+  }
+  return{t0,c,peak,peakT,zeroAt:zeroAt||t,V,beta,g:drinks.reduce((s,d)=>s+grams(d),0),n:drinks.length};
+}
+const at=(sim,t)=>{if(!sim||t<sim.t0)return 0;const i=Math.round((t-sim.t0)/MIN);return i<sim.c.length?sim.c[i]:0};
+const trend=(sim,t)=>at(sim,t+10*MIN)-at(sim,t);
+
+const ZONES=[[0,.2,'#6fb7ff','Estimation basse'],[.2,.5,'#ffd23f','Alcool présent'],[.5,.8,'#ff9f43','Au-dessus du seuil légal de conduite (0,5 g/L)'],[.8,1.5,'#ff5a4e','Estimation élevée'],[1.5,2.5,'#e0457b','Très élevée, risque important'],[2.5,9,'#d12f6a','Danger, intoxication possible']];
+const zoneOf=v=>v<=0.005?['#6fb7ff','Estimation nulle, ce n\'est pas une garantie']:(z=>[z[2],z[3]])(ZONES.find(z=>v<z[1])||ZONES[5]);
+
+/* ===================== État ===================== */
+const KEY='pp-state-v1';
+const DEF={v:1,updated:0,profiles:[],focus:null,sessions:[],active:null,custom:[],settings:{water:true,waterMin:45,alert:true,alertAt:0.5,log:false,logMin:90},party:null};
+let S;
+try{S=Object.assign(structuredClone(DEF),JSON.parse(localStorage.getItem(KEY)||'{}'));}catch(e){S=structuredClone(DEF);}
+S.settings=Object.assign({},DEF.settings,S.settings);
+let tab='home',histMode='week',cmpSel=new Set(),cmpOn=false;
+const prof=id=>S.profiles.find(p=>p.id===id);
+const act=()=>S.sessions.find(s=>s.id===S.active)||null;
+function save(){S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}cloudSave();partyPublish();render();}
+
+function personFor(sess,pid){
+  const live=prof(pid);
+  if(sess&&sess.end&&sess.snap&&sess.snap[pid]) return sess.snap[pid];
+  return live||(sess&&sess.snap&&sess.snap[pid])||{name:'?',weight:70,sex:'m'};
+}
+function simFor(sess,pid){
+  return simulate(personFor(sess,pid),sess.drinks.filter(d=>d.pid===pid),sess.meals.filter(m=>m.pid===pid));
+}
+function snapPeople(sess){sess.snap=sess.snap||{};for(const pid of sess.people){const p=prof(pid);if(p)sess.snap[pid]={...p};}}
+function summarize(sess){
+  sess.sum={};
+  for(const pid of sess.people){const s=simFor(sess,pid);
+    sess.sum[pid]=s?{g:s.g,n:s.n,peak:s.peak,peakT:s.peakT}:{g:0,n:0,peak:0,peakT:0};}
+}
+
+/* ===================== Rendu : jauge et graphiques ===================== */
+function arc(cx,cy,r,a0,a1){const p=a=>[cx+r*Math.cos(a),cy-r*Math.sin(a)];const[x0,y0]=p(a0),[x1,y1]=p(a1);return`M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`}
+function gauge(v){
+  const max=2.5,ang=x=>Math.PI*(1-Math.min(x,max)/max);
+  const segs=ZONES.slice(0,5).map(z=>`<path d="${arc(150,150,118,ang(z[0])-0.004,ang(z[1])+0.004)}" stroke="${z[2]}" stroke-width="22" fill="none" opacity=".9"/>`).join('');
+  const a=ang(v),nx=150+100*Math.cos(a),ny=150-100*Math.sin(a);
+  const ticks=[0,.5,1,1.5,2,2.5].map(x=>{const q=ang(x);return`<text x="${(150+150*Math.cos(q)).toFixed(1)}" y="${(156-146*Math.sin(q)).toFixed(1)}" fill="#9aa1ae" font-size="12" text-anchor="middle">${fx(x,1)}</text>`}).join('');
+  return`<svg class="gauge" viewBox="-22 0 344 170" role="img" aria-label="Jauge : ${fx(v)} grammes par litre estimés">${segs}${ticks}
+  <line x1="150" y1="150" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#eef0f4" stroke-width="5" stroke-linecap="round"/><circle cx="150" cy="150" r="10" fill="#eef0f4"/></svg>`;
+}
+const charts=new Map();
+const ro=new ResizeObserver(es=>{for(const e of es){const f=charts.get(e.target);if(f)f();}});
+function mountChart(id,getSeries,opts){const el=document.getElementById(id);if(!el)return;const draw=()=>{if(el.isConnected)drawChart(el,getSeries(),opts&&opts.now?{...opts,now:Date.now()}:opts||{});};charts.set(el,draw);ro.observe(el);draw();}
+/* series: [{name,color,sim,drinks:[t]}]; opts: {now, rel} */
+function drawChart(svg,series,opts={}){
+  const W=svg.clientWidth,Hh=svg.clientHeight;if(!W||!Hh)return;
+  const sims=series.filter(s=>s.sim);
+  if(!sims.length){svg.innerHTML=`<text x="${W/2}" y="${Hh/2}" fill="#9aa1ae" text-anchor="middle" font-size="14">Aucune consommation pour l'instant</text>`;return;}
+  const rel=opts.rel;
+  const x0=rel?0:Math.min(...sims.map(s=>s.sim.t0));
+  let x1=rel?Math.max(...sims.map(s=>(s.sim.zeroAt-s.sim.t0)/H)):Math.max(...sims.map(s=>s.sim.zeroAt));
+  if(!rel&&opts.now) x1=Math.max(x1,Math.min(opts.now,x0+72*H));
+  if(x1-x0<(rel?1:H)) x1=x0+(rel?1:H);
+  const ymax=Math.max(.6,...sims.map(s=>s.sim.peak))*1.15;
+  const L=38,R=12,T=14,B=26,pw=W-L-R,ph=Hh-T-B;
+  const X=x=>L+(x-x0)/(x1-x0)*pw,Y=y=>T+ph-y/ymax*ph;
+  let g='';
+  const yt=ymax>2?.5:ymax>1?.25:.1;
+  for(let y=0;y<=ymax;y+=yt) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}" stroke="#2c313c"/><text x="${L-6}" y="${Y(y)+4}" fill="#9aa1ae" font-size="11" text-anchor="end">${fx(y,y%0.5?2:1)}</text>`;
+  if(ymax>0.5) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="#ff9f43" stroke-dasharray="5 5" opacity=".8"/><text x="${W-R}" y="${Y(.5)-5}" fill="#ff9f43" font-size="11" text-anchor="end">seuil légal 0,5</text>`;
+  const span=x1-x0,narrow=W<420;
+  if(rel){for(let h=0;h<=span;h+=span>8?2:1) g+=`<text x="${X(h)}" y="${Hh-8}" fill="#9aa1ae" font-size="11" text-anchor="middle">${h} h</text>`;}
+  else{const step=(span>12*H?3:span>6*H?2:1)*H*(narrow?2:1);let t=Math.ceil(x0/H)*H;for(;t<=x1;t+=step) g+=`<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${T+ph}" stroke="#20242d"/><text x="${X(t)}" y="${Hh-8}" fill="#9aa1ae" font-size="11" text-anchor="middle">${pad(new Date(t).getHours())}h</text>`;}
+  for(const s of sims){
+    const sm=s.sim,stp=Math.max(1,Math.round(sm.c.length/ (pw/1.5)));let d='';
+    for(let i=0;i<sm.c.length;i+=stp){const xx=rel?i/60:sm.t0+i*MIN;d+=(i?'L':'M')+X(xx).toFixed(1)+' '+Y(sm.c[i]).toFixed(1);}
+    const lastX=rel?(sm.c.length-1)/60:sm.t0+(sm.c.length-1)*MIN;d+='L'+X(lastX).toFixed(1)+' '+Y(0).toFixed(1);
+    g+=`<path d="${d}L${X(rel?0:sm.t0).toFixed(1)} ${Y(0)}Z" fill="${s.color}" opacity=".10"/><path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    if(!rel)for(const t of s.drinks||[]) g+=`<circle cx="${X(t)}" cy="${Y(at(sm,t))}" r="3.5" fill="${s.color}" stroke="#0f1115" stroke-width="1.5"/>`;
+    const px=rel?(sm.peakT-sm.t0)/H:sm.peakT;
+    g+=`<circle cx="${X(px)}" cy="${Y(sm.peak)}" r="5" fill="#0f1115" stroke="${s.color}" stroke-width="2.5"/>`;
+    if(sims.length===1){g+=`<text x="${Math.min(X(px),W-R-60)}" y="${Math.max(Y(sm.peak)-10,12)}" fill="${s.color}" font-size="12" font-weight="700" text-anchor="middle">pic ${fx(sm.peak)}</text>`;
+      if(!rel)g+=`<text x="${Math.min(X(sm.zeroAt),W-R)}" y="${Y(0)-6}" fill="#9aa1ae" font-size="11" text-anchor="end">0 vers ${hm(sm.zeroAt)}</text>`;}
+  }
+  if(!rel&&opts.now&&opts.now>=x0&&opts.now<=x1) g+=`<line x1="${X(opts.now)}" x2="${X(opts.now)}" y1="${T}" y2="${T+ph}" stroke="#eef0f4" stroke-width="1.5" stroke-dasharray="2 4"/><text x="${X(opts.now)+4}" y="${T+10}" fill="#eef0f4" font-size="11">maintenant</text>`;
+  svg.innerHTML=g;
+}
+function chartBox(id,cls=''){return`<div class="fig ${cls}"><svg id="${id}" role="img" aria-label="Courbe d'alcoolémie estimée en g/L selon l'heure"></svg></div>`}
+
+/* ===================== Vues ===================== */
+function seriesOf(sess){return sess.people.map(pid=>({name:personFor(sess,pid).name,color:personFor(sess,pid).color||COLORS[0],sim:simFor(sess,pid),drinks:sess.drinks.filter(d=>d.pid===pid).map(d=>d.t)}))}
+function remoteSeries(){const out=[];for(const r of Object.values(R))for(const p of r.people||[]){if(!Array.isArray(p.c))continue;
+  const c=[];for(let i=0;i<p.c.length-1;i++)for(let k=0;k<5;k++)c.push(p.c[i]+(p.c[i+1]-p.c[i])*k/5);c.push(p.c[p.c.length-1]||0);
+  const t0=+p.t0||0;out.push({name:String(p.name||'Ami'),color:/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#c58cff',remote:true,drinks:(p.drinks||[]).map(Number),sim:{t0,c,peak:+p.peak||0,peakT:+p.peakT||t0,zeroAt:+p.zeroAt||t0}});}return out;}
+
+function renderHome(){
+  const el=$('#v-home'),s=act(),p=prof(S.focus);
+  if(!p){el.innerHTML='';return;}
+  const now=Date.now();
+  if(!s||!s.people.includes(p.id)){
+    el.innerHTML=`<div class="card">${gauge(0)}<div class="zone mute">Pas de soirée en cours pour ${esc(p.name)}</div></div>
+    <div class="card empty"><h3>Prêt pour ce soir ?</h3><p>Démarrez une soirée, ou appuyez sur + pour noter une première consommation.</p><button class="btn" id="go-start">Démarrer une soirée</button></div>${preventCard()}`;
+    $('#go-start').onclick=()=>switchTab('party');return;
+  }
+  const sim=simFor(s,p.id),v=at(sim,now),[col,lab]=zoneOf(v),tr=trend(sim,now);
+  const mine=s.drinks.filter(d=>d.pid===p.id),g=mine.reduce((a,d)=>a+grams(d),0);
+  const others=s.people.filter(x=>x!==p.id);
+  el.innerHTML=`<div class="card">${gauge(v)}
+    <div style="text-align:center;margin-top:-6px"><span class="big" style="color:${col}">${fx(v)}</span><span class="unit">g/L estimés</span></div>
+    <div class="zone" style="color:${col}">${esc(lab)}</div>
+    <p class="small mute" style="text-align:center;margin:6px 0 14px">${sim?(tr>0.003?'En hausse (absorption en cours)':tr<-0.003?'En baisse':'Stable'):'Aucune consommation notée'}</p>
+    <div class="stats">
+      <div class="stat"><b>${sim?fx(sim.peak):'0,00'}</b><span>pic${sim?' · '+hm(sim.peakT):''}</span></div>
+      <div class="stat"><b>${sim?hm(sim.zeroAt):'–'}</b><span>retour à 0</span></div>
+      <div class="stat"><b>${fx(std(g),1)}</b><span>verres std · ${Math.round(g)} g</span></div>
+    </div></div>
+  ${v>=2.5?`<div class="warnbox"><h3>Signes d'intoxication ?</h3><p>Vomissements, confusion, somnolence, respiration lente : appelez le 15 (SAMU) ou le 112. Ne laissez pas la personne seule, mettez-la en position latérale de sécurité.</p></div>`:''}
+  <div class="warnbox"><h3>Ne prenez pas le volant</h3><p class="small" style="margin:0">Quelle que soit l'estimation affichée. Solutions : un conducteur qui n'a pas bu, un taxi ou VTC, les transports, ou dormir sur place.</p></div>
+  <div class="card"><div class="row between"><h3>Courbe de la soirée</h3><span class="small mute">${esc(s.title)}</span></div>${chartBox('c-home','sm')}</div>
+  ${others.length?`<div class="card"><h3>Entre amis</h3><ul class="list">${others.map(pid=>{const q=personFor(s,pid),sm=simFor(s,pid),vv=at(sm,now);return`<li><span class="dot" style="background:${q.color}"></span><span class="grow">${esc(q.name)}</span><b style="color:${zoneOf(vv)[0]}">${fx(vv)} g/L</b></li>`}).join('')}</ul></div>`:''}
+  <p class="small mute">Calcul : ${esc(MEAL[mealState(now,s.meals.filter(m=>m.pid===p.id))].l)} en ce moment, élimination ${fx(+p.beta||.15)} g/L/h. <a href="#" id="how" style="color:var(--sky)">Comment c'est calculé</a></p>`;
+  mountChart('c-home',()=>[{name:p.name,color:p.color,sim,drinks:mine.map(d=>d.t)}],{now:1});
+  $('#how').onclick=e=>{e.preventDefault();sheetHow();};
+}
+function preventCard(){return`<div class="card small"><h3 style="margin-bottom:6px">Rappel</h3><p class="mute" style="margin:0">L'alcoolémie affichée est une estimation théorique : le taux réel peut être supérieur ou inférieur. L'application ne remplace pas un éthylotest homologué, et le ressenti ne permet pas d'évaluer son alcoolémie.</p></div>`}
+
+function renderParty(){
+  const el=$('#v-party'),s=act();
+  if(!s){
+    el.innerHTML=`<h2>Nouvelle soirée</h2><div class="card">
+      <label class="f">Nom de la soirée<input id="ns-title" value="Soirée du ${esc(dateFr(Date.now()))}"></label>
+      <label class="f">Qui participe ? <small>(mode « Soirée entre amis » : plusieurs profils)</small></label>
+      <div class="row" style="margin-top:8px" id="ns-people">${S.profiles.map(p=>`<button class="chip ${p.id===S.focus?'on':''}" data-pid="${p.id}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</button>`).join('')}</div>
+      <button class="btn ghost" id="ns-addp" style="margin-top:10px">Ajouter un profil</button>
+      <button class="btn full" id="ns-go" style="margin-top:14px">Démarrer la soirée</button></div>
+      <h2>Rejoindre des amis</h2><div class="card"><p class="small mute">Un ami a partagé un code depuis son téléphone ? Démarrez votre soirée puis saisissez-le dans « Partager ».</p></div>`;
+    el.querySelectorAll('#ns-people .chip').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+    $('#ns-addp').onclick=()=>sheetProfile(null);
+    $('#ns-go').onclick=()=>{const ids=[...el.querySelectorAll('#ns-people .chip.on')].map(b=>b.dataset.pid);if(!ids.length){toast('Choisissez au moins une personne.');return;}startSession(ids,$('#ns-title').value.trim());};
+    return;
+  }
+  const now=Date.now(),drinks=[...s.drinks].sort((a,b)=>b.t-a.t),meals=s.meals;
+  const series=seriesOf(s).concat(remoteSeries());
+  el.innerHTML=`<div class="row between" style="margin-top:6px"><div><h2 style="margin:0">${esc(s.title)}</h2><p class="small mute" style="margin:4px 0 0">Depuis ${whenFr(s.start)} · ${dur(now-s.start)}</p></div></div>
+  <div class="row" style="margin:12px 0">${s.people.map(pid=>{const q=personFor(s,pid);return`<span class="chip"><span class="dot" style="background:${q.color}"></span>${esc(q.name)} <b>${fx(at(simFor(s,pid),now))}</b></span>`}).join('')}<button class="chip" id="p-edit">Modifier</button></div>
+  <div class="card">${chartBox('c-party')}<div class="legend">${series.map(x=>`<span><span class="dot" style="background:${x.color}"></span> ${esc(x.name)}${x.remote?' (ami connecté)':''}</span>`).join('')}</div></div>
+  <div class="row"><button class="btn" id="p-add" style="flex:1">+ Boisson</button><button class="btn ghost" id="p-meal" style="flex:1">+ Repas</button></div>
+  <h2>Consommations (${drinks.length})</h2>
+  <div class="card">${drinks.length?`<ul class="list">${drinks.map(d=>{const q=personFor(s,d.pid);return`<li><span class="t">${hm(d.t)}</span><span class="dot" style="background:${q.color}"></span><span class="grow"><b>${esc(d.name)}</b><br><span class="small mute">${s.people.length>1?esc(q.name)+' · ':''}${fx(d.cl,1).replace(',0','')} cl à ${fx(d.abv,1).replace(',0','')} % · ${fx(std(grams(d)),1)} verre std</span></span><button class="iconbtn" data-ed="${d.id}" aria-label="Modifier">✎</button></li>`}).join('')}</ul>`:`<p class="mute empty">Rien de noté. Appuyez sur + pour ajouter une boisson.</p>`}</div>
+  ${meals.length?`<h2>Repas</h2><div class="card"><ul class="list">${[...meals].sort((a,b)=>b.t-a.t).map(m=>`<li><span class="t">${hm(m.t)}</span><span class="grow">${esc(MEAL[m.size].l)}${s.people.length>1?' · '+esc(personFor(s,m.pid).name):''}</span><button class="iconbtn" data-dm="${m.id}" aria-label="Supprimer le repas">×</button></li>`).join('')}</ul></div>`:''}
+  <h2>Soirée partagée</h2><div class="card" id="share"></div>
+  <button class="btn danger full" id="p-end" style="margin-top:8px">Terminer la soirée</button>`;
+  mountChart('c-party',()=>seriesOf(s).concat(remoteSeries()),{now:1});
+  $('#p-add').onclick=()=>sheetAdd();
+  $('#p-meal').onclick=()=>sheetAdd(null,'meal');
+  $('#p-edit').onclick=()=>sheetSession();
+  el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>sheetAdd(b.dataset.ed));
+  el.querySelectorAll('[data-dm]').forEach(b=>b.onclick=()=>{s.meals=s.meals.filter(m=>m.id!==b.dataset.dm);save();});
+  $('#p-end').onclick=()=>confirmSheet('Terminer la soirée ?','Elle sera rangée dans l\'Historique avec son graphique.','Terminer',()=>{endSession();toast('Soirée enregistrée dans l\'historique.');});
+  renderShare();
+}
+function renderShare(){
+  const el=$('#share');if(!el)return;
+  if(!DB.db){el.innerHTML=`<p class="small mute" style="margin:0">Le partage entre téléphones se fait pour l'instant depuis la version ouverte dans Claude. ${DB.tried?'Il n\'est pas disponible dans cette version installée.':'Connexion en cours…'}</p>`;return;}
+  if(S.party){
+    const n=Object.keys(R).length;
+    el.innerHTML=`<p class="small mute">Code de la soirée, à donner à vos amis :</p><div class="code">${esc(S.party.code)}</div>
+    <p class="small mute" style="margin-top:8px">${n?n+' autre(s) téléphone(s) connecté(s).':'En attente d\'autres téléphones…'} Seuls les prénoms, les boissons et les courbes estimées sont partagés, jamais le poids ni l'âge.</p>
+    ${DB.ro?`<p class="small" style="color:#ffb3a1">Votre compte peut voir la soirée mais pas y envoyer vos données : demandez à l'organisateur de vous inviter comme éditeur.</p>`:''}
+    <button class="btn ghost" id="sh-leave">Quitter le partage</button>`;
+    $('#sh-leave').onclick=()=>{partyLeave();};
+  }else{
+    el.innerHTML=`<p class="small mute">Suivez les courbes de chacun sur un même graphique, chacun depuis son téléphone.</p>
+    <button class="btn full" id="sh-new">Créer un code</button>
+    <label class="f">Ou rejoindre avec un code<input id="sh-code" maxlength="6" autocapitalize="characters" placeholder="Ex. K7P2QX"></label>
+    <button class="btn ghost full" id="sh-join" style="margin-top:8px">Rejoindre</button>`;
+    $('#sh-new').onclick=()=>{let c='';const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';for(let i=0;i<6;i++)c+=A[Math.floor(Math.random()*A.length)];partyJoin(c);};
+    $('#sh-join').onclick=()=>{const c=$('#sh-code').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length<4){toast('Code incomplet.');return;}partyJoin(c);};
+  }
+}
+
+function weekStart(ms){const d=new Date(ms);d.setHours(0,0,0,0);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return d.getTime();}
+function monthStart(ms){const d=new Date(ms);return new Date(d.getFullYear(),d.getMonth(),1).getTime();}
+function renderHist(){
+  const el=$('#v-hist'),pid=S.focus,p=prof(pid);
+  const past=S.sessions.filter(s=>s.end).sort((a,b)=>b.start-a.start);
+  const mine=S.sessions.flatMap(s=>s.drinks.filter(d=>d.pid===pid).map(d=>({...d,sid:s.id})));
+  const N=histMode==='week'?8:6,buckets=[];
+  let cur=histMode==='week'?weekStart(Date.now()):monthStart(Date.now());
+  for(let i=0;i<N;i++){buckets.unshift({t:cur,g:0,days:new Set(),ses:new Set()});const d=new Date(cur);cur=histMode==='week'?weekStart(cur-3*864e5):new Date(d.getFullYear(),d.getMonth()-1,1).getTime();}
+  for(const d of mine){const k=histMode==='week'?weekStart(d.t):monthStart(d.t);const b=buckets.find(x=>x.t===k);if(b){b.g+=grams(d);b.days.add(dayKey(d.t));b.ses.add(d.sid);}}
+  const maxStd=Math.max(10,...buckets.map(b=>std(b.g)));
+  const last=buckets[N-1];
+  const peaks=S.sessions.filter(s=>s.people.includes(pid)&&(histMode==='week'?weekStart(s.start):monthStart(s.start))===last.t).map(s=>s.end&&s.sum&&s.sum[pid]?s.sum[pid].peak:(simFor(s,pid)||{peak:0}).peak);
+  const lab=b=>histMode==='week'?new Date(b.t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):new Date(b.t).toLocaleDateString('fr-FR',{month:'short',year:'2-digit'});
+  el.innerHTML=`<h2 style="margin-top:6px">Statistiques de ${esc(p?p.name:'')}</h2>
+  <div class="seg" role="tablist"><button class="${histMode==='week'?'on':''}" data-m="week">Semaines</button><button class="${histMode==='month'?'on':''}" data-m="month">Mois</button></div>
+  <div class="card" style="margin-top:12px"><div class="stats">
+    <div class="stat"><b>${fx(std(last.g),1)}</b><span>verres std</span></div>
+    <div class="stat"><b>${last.days.size}</b><span>jours d'alcool</span></div>
+    <div class="stat"><b>${peaks.length?fx(Math.max(...peaks)):'–'}</b><span>pic max</span></div></div>
+    <div class="bars" style="margin-top:12px">${buckets.map(b=>{const v=std(b.g);return`<div class="b"><span class="mute">${esc(lab(b))}</span><span class="track"><span class="fill ${histMode==='week'&&v>10?'over':''}" style="width:${(v/maxStd*100).toFixed(1)}%"></span></span><span class="n">${fx(v,1)}</span></div>`}).join('')}</div>
+    <p class="small mute" style="margin:10px 0 0">Repères de Santé publique France : pas plus de 10 verres standard par semaine, pas plus de 2 par jour, et des jours sans alcool. Un verre standard contient 10 g d'alcool pur.</p></div>
+  <div class="row between"><h2>Soirées passées</h2>${past.length>1?`<button class="chip ${cmpOn?'on':''}" id="h-cmp">${cmpOn?'Annuler':'Comparer'}</button>`:''}</div>
+  ${cmpOn?`<button class="btn full" id="h-cmpgo" style="margin-bottom:12px" ${cmpSel.size<2?'disabled':''}>Comparer ${cmpSel.size} soirée(s)</button>`:''}
+  ${past.length?past.map(s=>{const sm=s.sum||{};const tot=s.drinks.reduce((a,d)=>a+grams(d),0);const pk=Math.max(0,...Object.values(sm).map(x=>x.peak||0));
+    return`<div class="card" data-sid="${s.id}" style="cursor:pointer"><div class="row between"><div class="row">${cmpOn?`<input type="checkbox" class="sel" ${cmpSel.has(s.id)?'checked':''} aria-label="Sélectionner">`:''}<div><h3>${esc(s.title)}</h3><span class="small mute">${dateFr(s.start)} · ${dur(s.end-s.start)} · ${s.people.length} pers.</span></div></div><b style="color:${zoneOf(pk)[0]};white-space:nowrap">${fx(pk)} g/L</b></div>
+    <p class="small mute" style="margin:8px 0 0">${s.drinks.length} verre(s) · ${Math.round(tot)} g d'alcool pur · pic estimé max</p></div>`}).join(''):`<div class="card empty"><p>Vos soirées terminées apparaîtront ici.</p></div>`}`;
+  el.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{histMode=b.dataset.m;render();});
+  const c=$('#h-cmp');if(c)c.onclick=()=>{cmpOn=!cmpOn;cmpSel.clear();render();};
+  const g=$('#h-cmpgo');if(g)g.onclick=()=>sheetCompare([...cmpSel]);
+  el.querySelectorAll('[data-sid]').forEach(card=>card.onclick=()=>{const id=card.dataset.sid;if(cmpOn){cmpSel.has(id)?cmpSel.delete(id):cmpSel.add(id);render();}else sheetSessionDetail(id);});
+}
+
+function renderProf(){
+  const el=$('#v-prof'),st=S.settings;
+  el.innerHTML=`<h2 style="margin-top:6px">Profils</h2><div class="card"><ul class="list">${S.profiles.map(p=>`<li><span class="dot" style="background:${p.color}"></span><span class="grow"><b>${esc(p.name)}</b>${p.id===S.focus?' <span class="small" style="color:var(--coral)">actif</span>':''}<br><span class="small mute">${p.sex==='f'?'Modèle femme':'Modèle homme'} · ${esc(p.age||'?')} ans · ${esc(p.weight)} kg${p.height?' · '+esc(p.height)+' cm':''}</span></span>${p.id!==S.focus?`<button class="chip" data-use="${p.id}">Utiliser</button>`:''}<button class="iconbtn" data-edp="${p.id}" aria-label="Modifier">✎</button></li>`).join('')}</ul>
+  <button class="btn ghost full" id="pr-add" style="margin-top:10px">Ajouter un profil</button></div>
+  <h2>Notifications</h2><div class="card">
+   <label class="row between"><span>Rappel « buvez de l'eau »</span><input type="checkbox" id="n-water" ${st.water?'checked':''}></label>
+   <label class="f">Toutes les (minutes)<input type="number" id="n-wmin" min="10" max="180" value="${st.waterMin}"></label>
+   <label class="row between" style="margin-top:14px"><span>Alerte quand l'estimation dépasse</span><input type="checkbox" id="n-alert" ${st.alert?'checked':''}></label>
+   <label class="f">Seuil (g/L)<input type="number" id="n-at" min="0.1" max="3" step="0.1" value="${st.alertAt}"></label>
+   <label class="row between" style="margin-top:14px"><span>Rappel « pensez à noter vos verres »</span><input type="checkbox" id="n-log" ${st.log?'checked':''}></label>
+   <label class="f">Après (minutes sans saisie)<input type="number" id="n-lmin" min="20" max="240" value="${st.logMin}"></label>
+   <p class="small mute" style="margin:10px 0 0">Les rappels s'affichent dans l'appli tant qu'elle est ouverte pendant une soirée.</p></div>
+  <h2>Mes boissons</h2><div class="card">${S.custom.length?`<ul class="list">${S.custom.map(c=>`<li><span class="grow"><b>${esc(c.name)}</b><br><span class="small mute">${esc(c.cl)} cl · ${esc(c.abv)} %</span></span><button class="iconbtn" data-dc="${c.id}" aria-label="Supprimer">×</button></li>`).join('')}</ul>`:'<p class="small mute" style="margin:0">Aucune. Cochez « Enregistrer dans mes boissons » quand vous ajoutez une conso.</p>'}
+   <button class="btn ghost full" id="c-add" style="margin-top:10px">Créer une boisson</button></div>
+  <h2>Données</h2><div class="card">
+   <p class="small mute">Vos données restent sur ce téléphone. <span id="cloud-st">${DB.db&&DB.uid?(DB.saved?'Sauvegarde privée à jour sur votre compte Claude.':'Sauvegarde privée sur votre compte Claude activée.'):'Sauvegarde en ligne indisponible sur cet affichage.'}</span></p>
+   <div class="grid2"><button class="btn ghost" id="x-json">Exporter (JSON)</button><button class="btn ghost" id="x-csv">Exporter (CSV)</button></div>
+   <label class="btn ghost full" style="margin-top:10px">Importer une sauvegarde<input type="file" id="x-imp" accept="application/json,.json" style="display:none"></label>
+   <button class="btn danger full" id="x-wipe" style="margin-top:10px">Tout effacer</button></div>
+  <h2>Prévention</h2><div class="card"><button class="btn ghost full" id="pv">Revoir le message de prévention</button><button class="btn ghost full" id="how2" style="margin-top:10px">Comment l'estimation est calculée</button>
+   <p class="small mute" style="margin:12px 0 0">Alcool Info Service : 0 980 980 930 (7j/7, appel anonyme et non surtaxé). Urgences : 15 ou 112.</p></div>`;
+  el.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{S.focus=b.dataset.use;save();});
+  el.querySelectorAll('[data-edp]').forEach(b=>b.onclick=()=>sheetProfile(b.dataset.edp));
+  el.querySelectorAll('[data-dc]').forEach(b=>b.onclick=()=>{S.custom=S.custom.filter(c=>c.id!==b.dataset.dc);save();});
+  $('#pr-add').onclick=()=>sheetProfile(null);
+  $('#c-add').onclick=()=>sheetCustom();
+  const bindN=(id,key,num)=>{$(id).onchange=e=>{let v=num?parseFloat(e.target.value):e.target.checked;if(num&&!(v>0))return;S.settings[key]=v;save();};};
+  bindN('#n-water','water');bindN('#n-wmin','waterMin',1);bindN('#n-alert','alert');bindN('#n-at','alertAt',1);bindN('#n-log','log');bindN('#n-lmin','logMin',1);
+  $('#x-json').onclick=()=>exportFile('party-people-sauvegarde.json',JSON.stringify(S,null,1),'application/json');
+  $('#x-csv').onclick=()=>exportFile('party-people-historique.csv',toCSV(),'text/csv');
+  $('#x-imp').onchange=e=>importFile(e.target.files[0]);
+  $('#x-wipe').onclick=()=>confirmSheet('Tout effacer ?','Profils, soirées et boissons de ce téléphone seront supprimés. Exportez d\'abord si besoin.','Tout effacer',()=>{S=structuredClone(DEF);save();sheetProfile(null,true);});
+  $('#pv').onclick=()=>sheetPrevention(false);
+  $('#how2').onclick=()=>sheetHow();
+}
+
+function render(){
+  const p=prof(S.focus);
+  $('#who').innerHTML=p?`<span class="dot" style="background:${p.color}"></span>${esc(p.name)}`:'Profil';
+  for(const el of charts.keys())ro.unobserve(el);charts.clear();
+  if(tab==='home')renderHome();else if(tab==='party')renderParty();else if(tab==='hist')renderHist();else renderProf();
+}
+function switchTab(t){tab=t;document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));window.scrollTo(0,0);render();}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+
+/* ===================== Feuilles (dialogues) ===================== */
+let sheetLock=false;
+function openSheet(html,lock=false){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#ov').classList.add('on');sheetLock=lock;$('#sheet').scrollTop=0;}
+function closeSheet(){$('#ov').classList.remove('on');$('#sheet').innerHTML='';sheetLock=false;}
+$('#ov').onclick=e=>{if(e.target.id==='ov'&&!sheetLock)closeSheet();};
+function confirmSheet(t,msg,ok,fn){openSheet(`<h2 style="margin-top:0">${esc(t)}</h2><p class="mute">${esc(msg)}</p><div class="grid2"><button class="btn ghost" id="cf-no">Annuler</button><button class="btn danger" id="cf-ok">${esc(ok)}</button></div>`);$('#cf-no').onclick=closeSheet;$('#cf-ok').onclick=()=>{closeSheet();fn();};}
+
+function sheetPrevention(first){
+  openSheet(`<h2 style="margin-top:0">Avant de commencer</h2>
+  <ul class="prev">
+   <li>L'alcoolémie affichée est une <b>estimation théorique</b>, calculée à partir de ce que vous déclarez.</li>
+   <li>Le taux réel peut être <b>supérieur ou inférieur</b> : il dépend de nombreux facteurs individuels.</li>
+   <li>L'application <b>ne remplace pas un éthylotest homologué</b>.</li>
+   <li>Le <b>ressenti personnel</b> ne permet pas d'évaluer son alcoolémie.</li>
+   <li><b>N'utilisez jamais ces estimations pour décider de prendre le volant.</b> Si vous avez bu, ne conduisez pas.</li>
+  </ul>
+  <p class="small mute">En France, la limite est de 0,5 g/L, et 0,2 g/L pour les permis probatoires et les conducteurs de transport en commun. Urgences : 15 ou 112. Alcool Info Service : 0 980 980 930.</p>
+  <button class="btn full" id="pv-ok">J'ai compris</button>`,true);
+  $('#pv-ok').onclick=()=>{closeSheet();if(first&&!S.profiles.length)sheetProfile(null,true);};
+}
+function sheetHow(){
+  openSheet(`<h2 style="margin-top:0">Comment l'estimation est calculée</h2>
+  <p>Pour chaque verre : alcool pur (g) = volume (cl) × 10 × degré / 100 × 0,789.</p>
+  <p>Cet alcool se répartit dans l'eau du corps. Si l'âge et la taille sont renseignés, l'appli utilise la formule de Watson ; sinon le coefficient de Widmark : 0,7 pour le modèle homme, 0,6 pour le modèle femme.</p>
+  <p>Chaque verre est absorbé progressivement : plus vite à jeun (pic environ 30 à 45 min après), plus lentement et en partie moins après un repas (collation : −8 %, repas complet : −15 %, absorption étalée sur 1 à 2 h).</p>
+  <p>Le corps élimine ensuite une quantité à peu près constante par heure : 0,15 g/L/h par défaut (réglable entre 0,10 et 0,20 dans le profil). Aux très faibles taux, sous 0,1 g/L environ, l'élimination ralentit (cinétique de Michaelis-Menten).</p>
+  <p class="mute small">Ce modèle ne connaît ni vos médicaments, ni votre fatigue, ni votre état de santé, ni la vitesse à laquelle vous buvez chaque verre. Le taux réel peut être très différent.</p>
+  <button class="btn full" id="hw-ok">Fermer</button>`);
+  $('#hw-ok').onclick=closeSheet;
+}
+function sheetProfile(id,mandatory){
+  const p=id?prof(id):{name:'',sex:'m',age:'',weight:'',height:'',beta:0.15,color:COLORS[S.profiles.length%COLORS.length]};
+  openSheet(`<h2 style="margin-top:0">${id?'Modifier le profil':mandatory?'Créez votre profil':'Nouveau profil'}</h2>
+  <label class="f">Prénom ou pseudo<input id="pf-n" value="${esc(p.name)}" maxlength="24" autocomplete="nickname"></label>
+  <label class="f">Sexe utilisé par le modèle <small>(répartition de l'eau dans le corps)</small><select id="pf-s"><option value="m" ${p.sex==='m'?'selected':''}>Homme</option><option value="f" ${p.sex==='f'?'selected':''}>Femme</option></select></label>
+  <div class="grid2"><label class="f">Âge<input id="pf-a" type="number" inputmode="numeric" min="14" max="110" value="${esc(p.age)}"></label>
+  <label class="f">Poids (kg)<input id="pf-w" type="number" inputmode="decimal" min="30" max="250" value="${esc(p.weight)}"></label></div>
+  <label class="f">Taille (cm) <small>facultatif, affine le calcul</small><input id="pf-h" type="number" inputmode="numeric" min="120" max="230" value="${esc(p.height||'')}"></label>
+  <label class="f">Vitesse d'élimination<select id="pf-b">${[[.1,'Lente (0,10 g/L/h)'],[.15,'Moyenne (0,15 g/L/h)'],[.2,'Rapide (0,20 g/L/h)']].map(([v,l])=>`<option value="${v}" ${Math.abs((+p.beta||.15)-v)<.001?'selected':''}>${l}</option>`).join('')}</select></label>
+  <label class="f">Couleur</label><div class="row" style="margin-top:6px" id="pf-c">${COLORS.map(c=>`<button class="chip ${c===p.color?'on':''}" data-c="${c}" aria-label="Couleur"><span class="dot" style="background:${c};width:18px;height:18px"></span></button>`).join('')}</div>
+  <p class="small mute" style="margin-top:12px">Dans le doute, gardez « Moyenne ». Ces informations restent sur votre téléphone.</p>
+  <div class="${id&&S.profiles.length>1?'grid2':''}">${id&&S.profiles.length>1?'<button class="btn danger" id="pf-del">Supprimer</button>':''}<button class="btn full" id="pf-ok">Enregistrer</button></div>`,mandatory);
+  let color=p.color;
+  document.querySelectorAll('#pf-c .chip').forEach(b=>b.onclick=()=>{color=b.dataset.c;document.querySelectorAll('#pf-c .chip').forEach(x=>x.classList.toggle('on',x===b));});
+  $('#pf-ok').onclick=()=>{
+    const n=$('#pf-n').value.trim(),w=parseFloat($('#pf-w').value),a=parseInt($('#pf-a').value),h=parseFloat($('#pf-h').value);
+    if(!n){toast('Indiquez un prénom ou pseudo.');return;}
+    if(!(w>=30&&w<=250)){toast('Indiquez un poids entre 30 et 250 kg.');return;}
+    if(!(a>=14&&a<=110)){toast('Indiquez un âge valide.');return;}
+    const q={id:id||uid(),name:n,sex:$('#pf-s').value,age:a,weight:w,height:h>=120&&h<=230?h:'',beta:parseFloat($('#pf-b').value),color};
+    if(id){Object.assign(prof(id),q);const s=act();if(s&&s.people.includes(id))snapPeople(s);}else{S.profiles.push(q);if(!S.focus)S.focus=q.id;}
+    closeSheet();save();
+    if(a<18)toast('La vente d\'alcool aux mineurs est interdite. Prenez soin de vous.');
+  };
+  const d=$('#pf-del');if(d)d.onclick=()=>confirmSheet('Supprimer ce profil ?','Ses soirées passées restent dans l\'historique.','Supprimer',()=>{S.profiles=S.profiles.filter(x=>x.id!==id);if(S.focus===id)S.focus=S.profiles[0].id;const s=act();if(s){s.people=s.people.filter(x=>x!==id);if(!s.people.length)s.people=[S.focus];}save();});
+}
+function sheetCustom(){
+  openSheet(`<h2 style="margin-top:0">Nouvelle boisson</h2><label class="f">Nom<input id="cu-n" maxlength="30"></label>
+  <div class="grid2"><label class="f">Contenance (cl)<input id="cu-cl" type="number" inputmode="decimal" min="1" max="100" step="0.5"></label><label class="f">Degré (% vol)<input id="cu-a" type="number" inputmode="decimal" min="0" max="80" step="0.1"></label></div>
+  <button class="btn full" id="cu-ok" style="margin-top:14px">Enregistrer</button>`);
+  $('#cu-ok').onclick=()=>{const n=$('#cu-n').value.trim(),cl=parseFloat($('#cu-cl').value),a=parseFloat($('#cu-a').value);if(!n||!(cl>0)||!(a>=0&&a<=80)){toast('Complétez le nom, la contenance et le degré.');return;}S.custom.push({id:uid(),name:n,cl,abv:a});closeSheet();save();};
+}
+function startSession(ids,title){
+  const s={id:uid(),title:title||('Soirée du '+dateFr(Date.now())),start:Date.now(),end:null,people:ids,drinks:[],meals:[]};
+  snapPeople(s);S.sessions.push(s);S.active=s.id;if(!ids.includes(S.focus))S.focus=ids[0];save();switchTab('home');toast('Soirée démarrée. Bonne soirée, et pensez à l\'eau.');
+}
+function endSession(){
+  const s=act();if(!s)return;
+  if(!s.drinks.length&&!s.meals.length){S.sessions=S.sessions.filter(x=>x!==s);S.active=null;partyLeave(true);save();return;}
+  snapPeople(s);s.end=Date.now();summarize(s);S.active=null;partyLeave(true);save();
+}
+function sheetSession(){
+  const s=act();
+  openSheet(`<h2 style="margin-top:0">Modifier la soirée</h2><label class="f">Nom<input id="se-t" value="${esc(s.title)}"></label>
+  <label class="f">Début<input id="se-s" type="datetime-local" value="${toInput(s.start)}"></label>
+  <label class="f">Participants</label><div class="row" style="margin-top:8px" id="se-p">${S.profiles.map(p=>`<button class="chip ${s.people.includes(p.id)?'on':''}" data-pid="${p.id}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</button>`).join('')}</div>
+  <button class="btn full" id="se-ok" style="margin-top:14px">Enregistrer</button>`);
+  document.querySelectorAll('#se-p .chip').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+  $('#se-ok').onclick=()=>{const ids=[...document.querySelectorAll('#se-p .chip.on')].map(b=>b.dataset.pid);if(!ids.length){toast('Au moins une personne.');return;}
+    s.title=$('#se-t').value.trim()||s.title;s.start=fromInput($('#se-s').value);s.people=ids;snapPeople(s);closeSheet();save();};
+}
+
+function sheetAdd(editId,mode){
+  let s=act();
+  if(!s&&!editId){if(!S.focus)return;startSession([S.focus]);s=act();}
+  const e=editId?s.drinks.find(d=>d.id===editId):null;
+  let kind=mode==='meal'?'meal':'drink',sel=e?[e.pid]:[S.focus&&s.people.includes(S.focus)?S.focus:s.people[0]],pick=null,meal='copieux';
+  const all=S.custom.map(c=>({...c,n:c.name,custom:true})).concat(PRESETS);
+  const draw=()=>{
+    const people=s.people.map(pid=>{const q=personFor(s,pid);return`<button class="chip ${sel.includes(pid)?'on':''}" data-pp="${pid}"><span class="dot" style="background:${q.color}"></span>${esc(q.name)}</button>`}).join('');
+    openSheet(`${e?'<h2 style="margin-top:0">Modifier la consommation</h2>':`<div class="seg"><button class="${kind==='drink'?'on':''}" data-k="drink">Boisson</button><button class="${kind==='meal'?'on':''}" data-k="meal">Repas</button></div>`}
+    ${s.people.length>1?`<label class="f">Pour qui ? ${e?'':'<small>(plusieurs = une tournée)</small>'}</label><div class="row" style="margin-top:6px">${people}</div>`:''}
+    ${kind==='drink'?`${e?'':`<label class="f">Choisir une boisson</label><div class="presets">${all.map((b,i)=>`<button class="preset ${pick===i?'on':''}" data-i="${i}"><b>${esc(b.n)}</b><span>${fx(b.cl,1).replace(',0','')} cl · ${fx(b.abv,1).replace(',0','')} %${b.custom?' · perso':''}</span></button>`).join('')}</div>`}
+      <label class="f">Nom<input id="a-n" value="${esc(e?e.name:'')}" maxlength="30"></label>
+      <div class="grid2"><label class="f">Quantité (cl)<input id="a-cl" type="number" inputmode="decimal" min="1" max="200" step="0.5" value="${e?e.cl:''}"></label>
+      <label class="f">Degré (% vol)<input id="a-abv" type="number" inputmode="decimal" min="0" max="80" step="0.1" value="${e?e.abv:''}"></label></div>
+      <p class="small mute" id="a-pre" style="margin:8px 0 0"></p>`
+    :`<label class="f">Type de repas</label><div class="seg" style="margin-top:6px"><button class="${meal==='leger'?'on':''}" data-ml="leger">Collation</button><button class="${meal==='copieux'?'on':''}" data-ml="copieux">Repas complet</button></div>
+      <p class="small mute" style="margin:8px 0 0">Manger ralentit l'absorption et réduit le pic estimé. Ça n'accélère pas l'élimination.</p>`}
+    <label class="f">Heure<input id="a-t" type="datetime-local" value="${toInput(e?e.t:Date.now())}"></label>
+    <div class="row" style="margin-top:8px">${[0,15,30,60].map(m=>`<button class="chip" data-ago="${m}">${m?'−'+m+' min':'Maintenant'}</button>`).join('')}</div>
+    ${kind==='drink'&&!e?`<label class="row" style="margin-top:14px"><input type="checkbox" id="a-save"> <span>Enregistrer dans mes boissons</span></label>`:''}
+    <div class="${e?'grid2':''}" style="margin-top:16px">${e?'<button class="btn danger" id="a-del">Supprimer</button>':''}<button class="btn full" id="a-ok">${e?'Enregistrer':'Ajouter'}</button></div>`);
+    document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;draw();});
+    document.querySelectorAll('[data-ml]').forEach(b=>b.onclick=()=>{meal=b.dataset.ml;draw();});
+    document.querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{const id=b.dataset.pp;if(e){sel=[id];}else sel=sel.includes(id)?sel.filter(x=>x!==id):sel.concat(id);document.querySelectorAll('[data-pp]').forEach(x=>x.classList.toggle('on',sel.includes(x.dataset.pp)));});
+    document.querySelectorAll('[data-ago]').forEach(b=>b.onclick=()=>{$('#a-t').value=toInput(Date.now()-b.dataset.ago*MIN);});
+    document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{pick=+b.dataset.i;const x=all[pick];$('#a-n').value=x.n;$('#a-cl').value=x.cl;$('#a-abv').value=x.abv;document.querySelectorAll('[data-i]').forEach(y=>y.classList.toggle('on',y===b));pre();});
+    const pre=()=>{const cl=parseFloat($('#a-cl').value),a=parseFloat($('#a-abv').value);$('#a-pre').textContent=cl>0&&a>=0?`= ${fx(grams({cl,abv:a}),1)} g d'alcool pur, soit ${fx(std(grams({cl,abv:a})),1)} verre standard`:'';};
+    if(kind==='drink'){$('#a-cl').oninput=pre;$('#a-abv').oninput=pre;pre();}
+    const del=$('#a-del');if(del)del.onclick=()=>{s.drinks=s.drinks.filter(d=>d.id!==e.id);closeSheet();save();toast('Consommation supprimée.');};
+    $('#a-ok').onclick=()=>{
+      const t=fromInput($('#a-t').value);
+      if(!sel.length){toast('Choisissez pour qui.');return;}
+      if(t>Date.now()+5*MIN){toast('L\'heure est dans le futur : vérifiez-la.');return;}
+      if(kind==='meal'){for(const pid of sel)s.meals.push({id:uid(),pid,t,size:meal});closeSheet();save();toast('Repas noté.');return;}
+      const name=$('#a-n').value.trim()||'Boisson',cl=parseFloat($('#a-cl').value),abv=parseFloat($('#a-abv').value);
+      if(!(cl>0&&cl<=200)){toast('Indiquez la quantité en cl.');return;}
+      if(!(abv>=0&&abv<=80)){toast('Indiquez le degré entre 0 et 80 %.');return;}
+      if(e){Object.assign(e,{name,cl,abv,t,pid:sel[0]});}
+      else{for(const pid of sel)s.drinks.push({id:uid(),pid,name,cl,abv,t});
+        const sv=$('#a-save');if(sv&&sv.checked&&!S.custom.some(c=>c.name===name&&c.cl===cl&&c.abv===abv))S.custom.push({id:uid(),name,cl,abv});}
+      if(t<s.start)s.start=t;
+      lastLog=Date.now();closeSheet();save();toast(e?'Consommation modifiée.':'Ajouté. L\'estimation est mise à jour.');
+    };
+  };
+  draw();
+}
+
+function sheetSessionDetail(id){
+  const s=S.sessions.find(x=>x.id===id);if(!s)return;
+  if(!s.sum)summarize(s);
+  const rows=s.people.map(pid=>{const q=personFor(s,pid),m=s.sum[pid]||{g:0,n:0,peak:0};return`<tr><td><span class="dot" style="background:${q.color}"></span> ${esc(q.name)}</td><td class="r">${m.n}</td><td class="r">${Math.round(m.g)} g</td><td class="r">${fx(m.peak)}${m.peakT?' · '+hm(m.peakT):''}</td></tr>`}).join('');
+  openSheet(`<h2 style="margin-top:0">${esc(s.title)}</h2><p class="small mute">${dateFr(s.start)}, ${hm(s.start)} → ${hm(s.end)} · durée ${dur(s.end-s.start)}</p>
+  <div class="card">${chartBox('c-det')}</div>
+  <table><thead><tr><th>Personne</th><th class="r">Verres</th><th class="r">Alcool pur</th><th class="r">Pic estimé</th></tr></thead><tbody>${rows}</tbody></table>
+  <h3 style="margin:18px 0 6px">Boissons</h3><ul class="list">${[...s.drinks].sort((a,b)=>a.t-b.t).map(d=>`<li><span class="t">${hm(d.t)}</span><span class="dot" style="background:${personFor(s,d.pid).color}"></span><span class="grow">${esc(d.name)}<br><span class="small mute">${esc(d.cl)} cl · ${esc(d.abv)} %</span></span></li>`).join('')}</ul>
+  <div class="grid2" style="margin-top:14px"><button class="btn danger" id="sd-del">Supprimer</button><button class="btn" id="sd-ok">Fermer</button></div>`);
+  mountChart('c-det',()=>seriesOf(s));
+  $('#sd-ok').onclick=closeSheet;
+  $('#sd-del').onclick=()=>confirmSheet('Supprimer cette soirée ?','Cette action est définitive.','Supprimer',()=>{S.sessions=S.sessions.filter(x=>x.id!==id);save();});
+}
+function sheetCompare(ids){
+  const pid=S.focus;
+  const ss=ids.map(id=>S.sessions.find(x=>x.id===id)).filter(Boolean);
+  const series=ss.map((s,i)=>{const who=s.people.includes(pid)?pid:s.people[0];return{name:s.title+' ('+dateFr(s.start)+')',color:COLORS[i%COLORS.length],sim:simFor(s,who),who,s}});
+  openSheet(`<h2 style="margin-top:0">Comparer les soirées</h2><p class="small mute">Courbes de ${esc(prof(pid)?.name||'')} alignées sur le premier verre (heures écoulées).</p>
+  <div class="card">${chartBox('c-cmp')}<div class="legend">${series.map(x=>`<span><span class="dot" style="background:${x.color}"></span> ${esc(x.name)}</span>`).join('')}</div></div>
+  <table><thead><tr><th>Soirée</th><th class="r">Verres</th><th class="r">Alcool</th><th class="r">Pic</th></tr></thead><tbody>${series.map(x=>`<tr><td><span class="dot" style="background:${x.color}"></span> ${esc(x.s.title)}</td><td class="r">${x.sim?x.sim.n:0}</td><td class="r">${x.sim?Math.round(x.sim.g):0} g</td><td class="r">${x.sim?fx(x.sim.peak):'–'}</td></tr>`).join('')}</tbody></table>
+  <button class="btn full" id="cm-ok" style="margin-top:14px">Fermer</button>`);
+  mountChart('c-cmp',()=>series,{rel:true});
+  $('#cm-ok').onclick=()=>{closeSheet();cmpOn=false;cmpSel.clear();render();};
+}
+
+/* ===================== Export / import ===================== */
+function toCSV(){
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const rows=[['soiree','date','personne','boisson','cl','degre','alcool_pur_g','heure']];
+  for(const s of S.sessions)for(const d of s.drinks)rows.push([s.title,dayKey(d.t),personFor(s,d.pid).name,d.name,d.cl,d.abv,grams(d).toFixed(1),hm(d.t)]);
+  return rows.map(r=>r.map(q).join(';')).join('\n');
+}
+async function exportFile(name,data,type){
+  const dl=await use('downloads').catch(()=>null);
+  if(dl){try{await dl.save({filename:name,data,mimeType:type});toast('Fichier prêt.');return;}catch(e){}}
+  if(window.top===window){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Fichier téléchargé.');return;}catch(e){}}
+  openSheet(`<h2 style="margin-top:0">Copier l'export</h2><p class="small mute">Le téléchargement n'est pas disponible ici : copiez le texte et collez-le dans une note ou un e-mail.</p><textarea id="ex-t" readonly>${esc(data)}</textarea><div class="grid2" style="margin-top:10px"><button class="btn ghost" id="ex-x">Fermer</button><button class="btn" id="ex-c">Copier</button></div>`);
+  $('#ex-x').onclick=closeSheet;
+  $('#ex-c').onclick=async()=>{try{await navigator.clipboard.writeText(data);toast('Copié.');}catch(e){$('#ex-t').select();toast('Sélectionné : utilisez Copier.');}};
+}
+function importFile(f){
+  if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.profiles)||!Array.isArray(d.sessions))throw 0;
+    confirmSheet('Remplacer les données ?','Les données actuelles de ce téléphone seront remplacées par la sauvegarde.','Importer',()=>{S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);save();toast('Sauvegarde importée.');});
+  }catch(e){toast('Ce fichier n\'est pas une sauvegarde Party People.');}};
+  r.readAsText(f);
+}
+
+/* ===================== Rappels ===================== */
+let lastWater=Date.now(),lastLog=Date.now(),alerted=new Set();
+let toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),4200);}
+function buzz(){try{navigator.vibrate&&navigator.vibrate([120,60,120]);}catch(e){}}
+setInterval(()=>{
+  const s=act();if(!s)return;const now=Date.now(),st=S.settings;
+  if(st.water&&now-lastWater>=st.waterMin*MIN){lastWater=now;toast('Pensez à boire un grand verre d\'eau.');buzz();}
+  if(st.log&&now-lastLog>=st.logMin*MIN){lastLog=now;toast('Avez-vous noté toutes vos consommations ?');}
+  if(st.alert)for(const pid of s.people){const v=at(simFor(s,pid),now),k=s.id+pid;
+    if(v>=st.alertAt&&!alerted.has(k)){alerted.add(k);toast(`${personFor(s,pid).name} : l'estimation dépasse ${fx(st.alertAt,1)} g/L. Faites une pause, buvez de l'eau, ne prenez pas le volant.`);buzz();}
+    if(v<st.alertAt*0.8)alerted.delete(k);}
+  if(tab==='home'||tab==='party')render();
+},30000);
+
+/* ===================== Sauvegarde en ligne et soirée partagée ===================== */
+const DB={db:null,uid:null,tried:false,saved:false,ro:false};
+let R={},unsubParty=null,cloudT=null,partyT=null,lastCloud='',lastParty='';
+function cloudSave(){
+  if(!DB.db||!DB.uid)return;clearTimeout(cloudT);
+  cloudT=setTimeout(async()=>{const json=JSON.stringify(S);if(json===lastCloud)return;
+    try{await DB.db.doc('data/users/'+DB.uid+'/state').set({json,updated:S.updated});lastCloud=json;DB.saved=true;const c=$('#cloud-st');if(c)c.textContent='Sauvegarde privée à jour sur votre compte Claude.';}catch(e){}},3000);
+}
+function partyPayload(){
+  const s=act();if(!s)return null;
+  return{code:S.party.code,updated:Date.now(),people:s.people.map(pid=>{const q=personFor(s,pid),sm=simFor(s,pid);
+    const c=[];if(sm)for(let i=0;i<sm.c.length;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
+    return{name:q.name,color:q.color,t0:sm?sm.t0:s.start,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:s.drinks.filter(d=>d.pid===pid).map(d=>d.t)}})};
+}
+function partyPublish(){
+  if(!DB.db||!DB.uid||!S.party||DB.ro)return;clearTimeout(partyT);
+  partyT=setTimeout(async()=>{const p=partyPayload();if(!p)return;const k=JSON.stringify(p.people);if(k===lastParty)return;
+    try{await DB.db.doc('party/'+DB.uid).set(p);lastParty=k;}catch(e){if(e&&e.code==='invalid_argument'){DB.ro=true;renderShare();}}},1500);
+}
+function partySubscribe(){
+  if(unsubParty){unsubParty();unsubParty=null;}R={};
+  if(!DB.db||!S.party)return;
+  unsubParty=DB.db.collection('party').where('code','==',S.party.code).onSnapshot(snap=>{
+    R={};const cut=Date.now()-36*H;
+    for(const d of snap.docs){if(d.id===DB.uid)continue;const v=d.data();if(v&&+v.updated>cut)R[d.id]=v;}
+    if(tab==='party'||tab==='home')render();
+  },()=>{});
+}
+function partyJoin(code){S.party={code};lastParty='';save();partySubscribe();toast('Soirée partagée : code '+code);}
+async function partyLeave(silent){
+  if(!S.party)return;S.party=null;if(unsubParty){unsubParty();unsubParty=null;}R={};
+  if(DB.db&&DB.uid&&!DB.ro){try{await DB.db.doc('party/'+DB.uid).delete();}catch(e){}}
+  lastParty='';if(!silent){save();}
+}
+(async()=>{
+  try{
+    const [db,user]=await Promise.all([use('db'),use('user')]);
+    DB.tried=true;
+    if(db){DB.db=db;DB.uid=user?await user.id():null;
+      if(DB.uid){const snap=await db.doc('data/users/'+DB.uid+'/state').get().catch(()=>null);
+        if(snap&&snap.exists){const r=snap.data();if(r&&+r.updated>S.updated){try{const d=JSON.parse(r.json);S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);localStorage.setItem(KEY,JSON.stringify(S));lastCloud=r.json;toast('Données restaurées depuis votre sauvegarde.');if(!$('#ov').classList.contains('on')||!S.profiles.length)closeSheet();}catch(e){}}}
+        else cloudSave();}
+      if(S.party){partySubscribe();partyPublish();}
+    }
+  }catch(e){DB.tried=true;}
+  render();
+})();
+
+/* ===================== Démarrage ===================== */
+$('#who').onclick=()=>{if(S.profiles.length<2){switchTab('prof');return;}
+  openSheet(`<h2 style="margin-top:0">Qui suivre ?</h2><ul class="list">${S.profiles.map(p=>`<li><span class="dot" style="background:${p.color}"></span><span class="grow"><b>${esc(p.name)}</b></span><button class="chip ${p.id===S.focus?'on':''}" data-f="${p.id}">${p.id===S.focus?'Actif':'Choisir'}</button></li>`).join('')}</ul>`);
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{S.focus=b.dataset.f;closeSheet();save();});};
+$('#plus').onclick=()=>{if(!S.profiles.length){sheetProfile(null,true);return;}sheetAdd();};
+if(!S.focus&&S.profiles.length)S.focus=S.profiles[0].id;
+render();
+sheetPrevention(true);
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
