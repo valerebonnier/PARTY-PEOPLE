@@ -166,7 +166,25 @@ const whenFr=ms=>{const t=new Date(),d=new Date(ms);const diff=Math.round((new D
 const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return Math.floor(m/60)+' h '+pad(m%60)};
 const toInput=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
 const fromInput=s=>{const t=new Date(s).getTime();return isNaN(t)?Date.now():t};
-const use=n=>{try{return window.claude&&typeof window.claude.use==='function'?window.claude.use(n):Promise.resolve(null);}catch(e){return Promise.resolve(null);}};
+/* Partage de soirée hors Claude : Firebase (auth anonyme + Firestore, collection party/{uid}) */
+const FB_CFG={apiKey:"AIzaSyDIMsYoClMq9mkZhLXoDQ5CP45Rqx3yX54",authDomain:"party-people-e10c5.firebaseapp.com",projectId:"party-people-e10c5",storageBucket:"party-people-e10c5.firebasestorage.app",messagingSenderId:"14210638670",appId:"1:14210638670:web:b7b8b5e03d0e11b03df41f"};
+const FB_V='10.14.1';
+const loadJs=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s);});
+let fbP=null;
+function fbInit(){
+  if(!fbP)fbP=(async()=>{
+    if(!navigator.onLine)throw new Error('offline');
+    const b='https://www.gstatic.com/firebasejs/'+FB_V+'/';
+    await loadJs(b+'firebase-app-compat.js');await Promise.all([loadJs(b+'firebase-auth-compat.js'),loadJs(b+'firebase-firestore-compat.js')]);
+    const app=firebase.initializeApp(FB_CFG);const cred=await firebase.auth(app).signInAnonymously();
+    const fs=firebase.firestore(app);
+    const stub={get:()=>Promise.resolve({exists:false,data:()=>undefined}),set:()=>Promise.resolve(),delete:()=>Promise.resolve()};
+    const db={doc:p=>p.startsWith('party/')?fs.doc(p):stub,collection:p=>fs.collection(p)};
+    return{db,uid:cred.user.uid};
+  })().catch(e=>{fbP=null;return null;});
+  return fbP;
+}
+const use=n=>n==='db'?fbInit().then(r=>r&&r.db):n==='user'?fbInit().then(r=>r&&{id:async()=>r.uid}):Promise.resolve(null);
 const okImg=v=>typeof v==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(v);
 const av=(p,sz=12)=>p&&okImg(p.photo)?`<img class="av" src="${p.photo}" alt="" style="width:${sz+12}px;height:${sz+12}px;border:2px solid ${/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#888'}">`:`<span class="dot" style="background:${p?p.color:'#888'}"></span>`;
 function shrink(file,max,q,square){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{let sx=0,sy=0,sw=im.width,sh=im.height;if(square){const m=Math.min(sw,sh);sx=(sw-m)/2;sy=(sh-m)/2;sw=sh=m;}const k=Math.min(1,max/Math.max(sw,sh));const c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q));};im.src=fr.result;};fr.readAsDataURL(file);});}
@@ -409,7 +427,7 @@ function renderParty(){
 }
 function renderShare(){
   const el=$('#share');if(!el)return;
-  if(!DB.db){el.innerHTML=`<p class="small mute" style="margin:0">Le partage entre téléphones arrive bientôt dans cette version. ${DB.tried?'En attendant, il marche depuis la version ouverte dans Claude.':'Connexion en cours…'}</p>`;return;}
+  if(!DB.db){el.innerHTML=`<p class="small mute" style="margin:0">Le partage entre téléphones a besoin d'une connexion Internet. ${DB.tried?'Connexion impossible pour le moment : réessayez plus tard.':'Connexion en cours…'}</p>`;return;}
   if(S.party){
     const n=Object.keys(R).length;
     el.innerHTML=`<p class="small mute">Code de la soirée, à donner à vos amis :</p><div class="code">${esc(S.party.code)}</div>
