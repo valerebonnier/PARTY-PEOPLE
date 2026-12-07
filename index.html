@@ -122,6 +122,10 @@ textarea{width:100%;min-height:160px;background:var(--panel2);color:var(--ink);b
 .feel button small{font:600 11px Manrope,sans-serif;color:var(--mute)}
 .feel button.on{border-color:var(--coral);background:#3a211b}
 .thumb{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none}
+.feed .who{font-weight:800}
+.story-img{width:100%;max-width:360px;display:block;margin:0 auto;border-radius:18px;border:1px solid var(--line)}
+.fr-warn{color:#ffb3a1;font-size:13px;margin-top:2px}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px}
 .photo-prev{max-width:100%;max-height:220px;border-radius:14px;display:block;margin-top:8px}
 </style>
 </head>
@@ -278,14 +282,17 @@ const zoneOf=v=>v<=0.005?['#6fb7ff','Estimation nulle, ce n\'est pas une garanti
 
 /* ===================== État ===================== */
 const KEY='pp-state-v1';
-const DEF={v:1,updated:0,profiles:[],focus:null,sessions:[],active:null,custom:[],settings:{water:true,waterMin:45,alert:true,alertAt:0.5,log:false,logMin:90},party:null};
+const DEF={v:1,updated:0,profiles:[],focus:null,sessions:[],active:null,custom:[],settings:{water:true,waterMin:45,alert:true,alertAt:0.5,log:false,logMin:90},party:null,fcode:null,shareFriends:false,friends:[]};
 let S;
 try{S=Object.assign(structuredClone(DEF),JSON.parse(localStorage.getItem(KEY)||'{}'));}catch(e){S=structuredClone(DEF);}
 S.settings=Object.assign({},DEF.settings,S.settings);
+const newCode=n=>{let c='';const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';for(let i=0;i<n;i++)c+=A[Math.floor(Math.random()*A.length)];return c;};
+function fixState(){if(!S.fcode)S.fcode=newCode(8);if(!Array.isArray(S.friends))S.friends=[];}
+fixState();
 let tab='home',histMode='week',cmpSel=new Set(),cmpOn=false;
 const prof=id=>S.profiles.find(p=>p.id===id);
 const act=()=>S.sessions.find(s=>s.id===S.active)||null;
-function save(){S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}cloudSave();partyPublish();render();}
+function save(){fixState();S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}cloudSave();partyPublish();render();}
 
 function personFor(sess,pid){
   const live=prof(pid);
@@ -352,12 +359,20 @@ function drawChart(svg,series,opts={}){
 function chartBox(id,cls=''){return`<div class="fig ${cls}"><svg id="${id}" role="img" aria-label="Courbe d'alcoolémie estimée en g/L selon l'heure"></svg></div>`}
 
 /* ===================== Vues ===================== */
-function seriesOf(sess){return sess.people.map(pid=>({name:personFor(sess,pid).name,color:personFor(sess,pid).color||COLORS[0],sim:simFor(sess,pid),drinks:sess.drinks.filter(d=>d.pid===pid).map(d=>d.t)}))}
-function remoteSeries(){const out=[];for(const r of Object.values(R))for(const p of r.people||[]){if(!Array.isArray(p.c))continue;
-  const c=[];for(let i=0;i<p.c.length-1;i++)for(let k=0;k<5;k++)c.push(p.c[i]+(p.c[i+1]-p.c[i])*k/5);c.push(p.c[p.c.length-1]||0);
-  const t0=+p.t0||0;out.push({name:String(p.name||'Ami'),color:/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#c58cff',remote:true,drinks:(p.drinks||[]).map(Number),sim:{t0,c,peak:+p.peak||0,peakT:+p.peakT||t0,zeroAt:+p.zeroAt||t0}});}return out;}
+function seriesOf(sess){const loc=sessSeries(sess);return loc.concat(recolor(loc,sess.end&&Array.isArray(sess.remote)?sess.remote.map(toSeries).filter(Boolean):[]));}
+function sessSeries(sess){return sess.people.map(pid=>({name:personFor(sess,pid).name,color:personFor(sess,pid).color||COLORS[0],sim:simFor(sess,pid),drinks:sess.drinks.filter(d=>d.pid===pid).map(d=>d.t)}))}
+const safeCol=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#c58cff';
+function cleanDrinks(list){return (Array.isArray(list)?list:[]).map(d=>typeof d==='number'?{t:d,name:'Boisson',cl:0,abv:0,feel:0}:{t:+d.t||0,name:String(d.name||'Boisson').slice(0,30),cl:+d.cl||0,abv:+d.abv||0,feel:Math.min(5,Math.max(0,+d.feel||0))}).filter(d=>d.t);}
+function toSeries(p){if(!p||!Array.isArray(p.c))return null;
+  const c=[];for(let i=0;i<p.c.length-1;i++)for(let k=0;k<5;k++)c.push((+p.c[i]||0)+((+p.c[i+1]||0)-(+p.c[i]||0))*k/5);if(p.c.length)c.push(+p.c[p.c.length-1]||0);
+  const t0=+p.t0||0,dr=cleanDrinks(p.drinks);
+  return{name:String(p.name||'Ami').slice(0,24),color:safeCol(p.color),remote:true,drinkList:dr,drinks:dr.map(d=>d.t),sim:c.length?{t0,c,peak:+p.peak||0,peakT:+p.peakT||t0,zeroAt:+p.zeroAt||t0}:null};}
+function recolor(local,rem){const used=new Set(local.map(x=>x.color));for(const x of rem){if(used.has(x.color))x.color=COLORS.find(c=>!used.has(c))||x.color;used.add(x.color);}return rem;}
+function remotePeople(){const out=[];for(const r of Object.values(R))for(const p of r.people||[]){const x=toSeries(p);if(x)out.push(x);}const s=act();return recolor(s?sessSeries(s):[],out);}
+function remoteSeries(){return remotePeople();}
 
-function renderHome(){
+function renderHome(){renderHome0();renderFriends();}
+function renderHome0(){
   const el=$('#v-home'),s=act(),p=prof(S.focus);
   if(!p){el.innerHTML='';return;}
   const now=Date.now();
@@ -404,17 +419,18 @@ function renderParty(){
     return;
   }
   const now=Date.now(),drinks=[...s.drinks].sort((a,b)=>b.t-a.t),meals=s.meals;
-  const series=seriesOf(s).concat(remoteSeries());
+  const feed=drinks.concat(remotePeople().flatMap(r=>r.drinkList.map(d=>({...d,rem:true,who:r.name,color:r.color})))).sort((a,b)=>b.t-a.t);
+  const series=sessSeries(s).concat(remoteSeries());
   el.innerHTML=`<div class="row between" style="margin-top:6px"><div><h2 style="margin:0">${esc(s.title)}</h2><p class="small mute" style="margin:4px 0 0">Depuis ${whenFr(s.start)} · ${dur(now-s.start)} · clôture auto ${whenFr(autoCloseAt(s))}</p></div></div>
   <div class="row" style="margin:12px 0">${s.people.map(pid=>{const q=personFor(s,pid);return`<span class="chip">${av(q,8)}${esc(q.name)} <b>${fx(at(simFor(s,pid),now))}</b></span>`}).join('')}<button class="chip" id="p-addp">+ Personne</button><button class="chip" id="p-edit">Modifier</button></div>
   <div class="card">${chartBox('c-party')}<div class="legend">${series.map(x=>`<span><span class="dot" style="background:${x.color}"></span> ${esc(x.name)}${x.remote?' (ami connecté)':''}</span>`).join('')}</div></div>
   <div class="row"><button class="btn" id="p-add" style="flex:1">+ Boisson</button><button class="btn ghost" id="p-meal" style="flex:1">+ Repas</button></div>
-  <h2>Consommations (${drinks.length})</h2>
-  <div class="card">${drinks.length?`<ul class="list">${drinks.map(d=>{const q=personFor(s,d.pid);return`<li><span class="t">${hm(d.t)}</span>${av(q,8)}${d.photo?`<img class="thumb" data-ph="${esc(d.photo)}" alt="">`:''}<span class="grow"><b>${esc(d.name)}</b><br><span class="small mute">${s.people.length>1?esc(q.name)+' · ':''}${fx(d.cl,1).replace(',0','')} cl à ${fx(d.abv,1).replace(',0','')} % · ${fx(std(grams(d)),1)} verre std${d.feel?' · ressenti '+(+d.feel)+'/5':''}</span></span><button class="iconbtn" data-ed="${d.id}" aria-label="Modifier">✎</button></li>`}).join('')}</ul>`:`<p class="mute empty">Rien de noté. Appuyez sur + pour ajouter une boisson.</p>`}</div>
+  <h2>${feed.length>drinks.length?'Consos de tout le monde':'Consommations'} (${feed.length})</h2>
+  <div class="card">${feed.length?`<ul class="list feed">${feed.map(d=>{if(d.rem)return`<li><span class="t">${hm(d.t)}</span><span class="dot" style="background:${d.color}"></span><span class="grow"><b>${esc(d.name)}</b><br><span class="small mute"><span class="who" style="color:${d.color}">${esc(d.who)}</span>${d.cl?' · '+fx(d.cl,1).replace(',0','')+' cl à '+fx(d.abv,1).replace(',0','')+' %':''}${d.feel?' · ressenti '+d.feel+'/5':''}</span></span></li>`;const q=personFor(s,d.pid);return`<li><span class="t">${hm(d.t)}</span>${av(q,8)}${d.photo?`<img class="thumb" data-ph="${esc(d.photo)}" alt="">`:''}<span class="grow"><b>${esc(d.name)}</b><br><span class="small mute">${s.people.length>1||feed.length>drinks.length?esc(q.name)+' · ':''}${fx(d.cl,1).replace(',0','')} cl à ${fx(d.abv,1).replace(',0','')} % · ${fx(std(grams(d)),1)} verre std${d.feel?' · ressenti '+(+d.feel)+'/5':''}</span></span><button class="iconbtn" data-ed="${d.id}" aria-label="Modifier">✎</button></li>`}).join('')}</ul>`:`<p class="mute empty">Rien de noté. Appuyez sur + pour ajouter une boisson.</p>`}</div>
   ${meals.length?`<h2>Repas</h2><div class="card"><ul class="list">${[...meals].sort((a,b)=>b.t-a.t).map(m=>`<li><span class="t">${hm(m.t)}</span><span class="grow">${esc(MEAL[m.size].l)}${s.people.length>1?' · '+esc(personFor(s,m.pid).name):''}</span><button class="iconbtn" data-dm="${m.id}" aria-label="Supprimer le repas">×</button></li>`).join('')}</ul></div>`:''}
   <h2>Soirée partagée</h2><div class="card" id="share"></div>
   <button class="btn danger full" id="p-end" style="margin-top:8px">Terminer la soirée</button>`;
-  mountChart('c-party',()=>seriesOf(s).concat(remoteSeries()),{now:1});
+  mountChart('c-party',()=>sessSeries(s).concat(remoteSeries()),{now:1});
   $('#p-add').onclick=()=>sheetAdd();
   $('#p-meal').onclick=()=>sheetAdd(null,'meal');
   $('#p-edit').onclick=()=>sheetSession();
@@ -431,6 +447,7 @@ function renderShare(){
   if(S.party){
     const n=Object.keys(R).length;
     el.innerHTML=`<p class="small mute">Code de la soirée, à donner à vos amis :</p><div class="code">${esc(S.party.code)}</div>
+    ${(()=>{const s=act(),now=Date.now();if(!s)return'';const mine=sessSeries(s),rem=remotePeople();return`<h3 style="margin:14px 0 4px">Participants (${mine.length+rem.length})</h3><ul class="list">${mine.concat(rem).map(x=>{const v=at(x.sim,now);return`<li><span class="dot" style="background:${x.color}"></span><span class="grow"><b>${esc(x.name)}</b>${x.remote?'':' <span class="small mute">(ce téléphone)</span>'}<br><span class="small mute">${x.drinks.length} verre(s)</span></span><b style="color:${zoneOf(v)[0]}">${fx(v)} g/L</b></li>`}).join('')}</ul>`})()}
     <p class="small mute" style="margin-top:8px">${n?n+' autre(s) téléphone(s) connecté(s).':'En attente d\'autres téléphones…'} Seuls les prénoms, les boissons et les courbes estimées sont partagés, jamais le poids ni l'âge.</p>
     ${DB.ro?`<p class="small" style="color:#ffb3a1">Votre compte peut voir la soirée mais pas y envoyer vos données : demandez à l'organisateur de vous inviter comme éditeur.</p>`:''}
     <button class="btn ghost" id="sh-leave">Quitter le partage</button>`;
@@ -440,7 +457,7 @@ function renderShare(){
     <button class="btn full" id="sh-new">Créer un code</button>
     <label class="f">Ou rejoindre avec un code<input id="sh-code" maxlength="6" autocapitalize="characters" placeholder="Ex. K7P2QX"></label>
     <button class="btn ghost full" id="sh-join" style="margin-top:8px">Rejoindre</button>`;
-    $('#sh-new').onclick=()=>{let c='';const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';for(let i=0;i<6;i++)c+=A[Math.floor(Math.random()*A.length)];partyJoin(c);};
+    $('#sh-new').onclick=()=>partyJoin(newCode(6));
     $('#sh-join').onclick=()=>{const c=$('#sh-code').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length<4){toast('Code incomplet.');return;}partyJoin(c);};
   }
 }
@@ -596,7 +613,11 @@ function startSession(ids,title){
 function endSession(at){
   const s=act();if(!s)return;
   if(!s.drinks.length&&!s.meals.length){S.sessions=S.sessions.filter(x=>x!==s);S.active=null;partyLeave(true);save();return;}
-  snapPeople(s);s.end=at||Date.now();summarize(s);S.active=null;partyLeave(true);save();
+  snapPeople(s);s.end=at||Date.now();summarize(s);
+  const rem=Object.values(R).flatMap(r=>r.people||[]).map(p=>({name:String(p.name||'Ami').slice(0,24),color:safeCol(p.color),t0:+p.t0||0,c:Array.isArray(p.c)?p.c.map(Number).slice(0,900):[],peak:+p.peak||0,peakT:+p.peakT||0,zeroAt:+p.zeroAt||0,drinks:cleanDrinks(p.drinks)}));
+  if(rem.length)s.remote=rem;
+  S.active=null;partyLeave(true);save();
+  if(!at)setTimeout(()=>sheetStory(s.id),300);
 }
 function sheetAddPeople(){
   const s=act();if(!s)return;const out=S.profiles.filter(p=>!s.people.includes(p.id));
@@ -698,16 +719,117 @@ function sheetAdd(editId,mode){
 function sheetSessionDetail(id){
   const s=S.sessions.find(x=>x.id===id);if(!s)return;
   if(!s.sum)summarize(s);
+  const remCols=seriesOf(s).filter(x=>x.remote).map(x=>x.color);const remRows=(s.remote||[]).map((r,i)=>{const g=cleanDrinks(r.drinks).reduce((a,d)=>a+(d.cl?grams(d):0),0);return`<tr><td><span class="dot" style="background:${remCols[i]||safeCol(r.color)}"></span> ${esc(r.name)} <span class="small mute">(ami)</span></td><td class="r">${cleanDrinks(r.drinks).length}</td><td class="r">${Math.round(g)} g</td><td class="r">${fx(+r.peak||0)}${r.peakT?' · '+hm(+r.peakT):''}</td></tr>`}).join('');
   const rows=s.people.map(pid=>{const q=personFor(s,pid),m=s.sum[pid]||{g:0,n:0,peak:0};return`<tr><td><span class="dot" style="background:${q.color}"></span> ${esc(q.name)}</td><td class="r">${m.n}</td><td class="r">${Math.round(m.g)} g</td><td class="r">${fx(m.peak)}${m.peakT?' · '+hm(m.peakT):''}</td></tr>`}).join('');
   openSheet(`<h2 style="margin-top:0">${esc(s.title)}</h2><p class="small mute">${dateFr(s.start)}, ${hm(s.start)} → ${hm(s.end)} · durée ${dur(s.end-s.start)}</p>
   <div class="card">${chartBox('c-det')}</div>
-  <table><thead><tr><th>Personne</th><th class="r">Verres</th><th class="r">Alcool pur</th><th class="r">Pic estimé</th></tr></thead><tbody>${rows}</tbody></table>
+  <table><thead><tr><th>Personne</th><th class="r">Verres</th><th class="r">Alcool pur</th><th class="r">Pic estimé</th></tr></thead><tbody>${rows}${remRows}</tbody></table>
+  <button class="btn full" id="sd-story" style="margin-top:14px">Voir la story de la soirée</button>
   <h3 style="margin:18px 0 6px">Boissons</h3><ul class="list">${[...s.drinks].sort((a,b)=>a.t-b.t).map(d=>`<li><span class="t">${hm(d.t)}</span>${av(personFor(s,d.pid),8)}${d.photo?`<img class="thumb" data-ph="${esc(d.photo)}" alt="">`:''}<span class="grow">${esc(d.name)}<br><span class="small mute">${esc(d.cl)} cl · ${esc(d.abv)} %${d.feel?' · ressenti '+(+d.feel)+'/5 ('+FEEL[+d.feel]+')':''}</span></span></li>`).join('')}</ul>
   <div class="grid2" style="margin-top:14px"><button class="btn danger" id="sd-del">Supprimer</button><button class="btn" id="sd-ok">Fermer</button></div>`);
   mountChart('c-det',()=>seriesOf(s));
   fillThumbs($('#sheet'));
   $('#sd-ok').onclick=closeSheet;
+  $('#sd-story').onclick=()=>sheetStory(id);
   $('#sd-del').onclick=()=>confirmSheet('Supprimer cette soirée ?','Cette action est définitive.','Supprimer',()=>{S.sessions=S.sessions.filter(x=>x.id!==id);save();});
+}
+/* ===================== Story de fin de soirée ===================== */
+async function storyCanvas(s){
+  try{await Promise.all([document.fonts.load('700 100px Unbounded'),document.fonts.load('800 40px Manrope'),document.fonts.load('400 40px Manrope')]);}catch(e){}
+  const W=1080,Hh=1920,cv=document.createElement('canvas');cv.width=W;cv.height=Hh;const g=cv.getContext('2d');
+  const U='Unbounded, Manrope, sans-serif',M='Manrope, system-ui, sans-serif';
+  let gr=g.createLinearGradient(0,0,0,Hh);gr.addColorStop(0,'#1a1219');gr.addColorStop(1,'#0f1115');g.fillStyle=gr;g.fillRect(0,0,W,Hh);
+  const rg=g.createRadialGradient(W*0.85,180,10,W*0.85,180,700);rg.addColorStop(0,'rgba(255,122,89,.35)');rg.addColorStop(1,'rgba(255,122,89,0)');g.fillStyle=rg;g.fillRect(0,0,W,Hh);
+  const txt=(t,x,y,font,col,al='left',maxW)=>{g.font=font;g.fillStyle=col;g.textAlign=al;let v=String(t);if(maxW)while(g.measureText(v).width>maxW&&v.length>3)v=v.slice(0,-2)+'…';g.fillText(v,x,y);};
+  const all=seriesOf(s),pid=s.people.includes(S.focus)?S.focus:s.people[0],main=simFor(s,pid),who=personFor(s,pid);
+  const mine=s.drinks.filter(d=>d.pid===pid),gTot=mine.reduce((a,d)=>a+grams(d),0);
+  const end=s.end||Date.now();
+  txt('PARTY PEOPLE',80,130,'800 34px '+M,'#ff7a59');
+  txt(s.title,80,225,'700 62px '+U,'#eef0f4','left',920);
+  txt(dateFr(s.start)+' · '+hm(s.start)+' → '+hm(end),80,290,'400 36px '+M,'#9aa1ae');
+  txt(who.name,80,400,'800 40px '+M,'#eef0f4','left',920);
+  txt('Pic estimé',80,470,'400 36px '+M,'#9aa1ae');
+  const pk=main?main.peak:0,[pc]=zoneOf(pk);
+  txt(fx(pk),80,640,'700 190px '+U,pc);g.font='700 190px '+U;const vw=g.measureText(fx(pk)).width;
+  txt('g/L',100+vw,640,'700 56px '+U,'#9aa1ae');
+  if(main)txt('vers '+hm(main.peakT),80,710,'600 40px '+M,'#eef0f4');
+  const st=[['Durée',dur(end-s.start)],['Verres',String(mine.length)],['Alcool pur',Math.round(gTot)+' g']];
+  st.forEach(([l,v],i)=>{const x=80+i*320;g.fillStyle='rgba(255,255,255,.06)';g.beginPath();g.roundRect?g.roundRect(x,780,296,170,28):g.rect(x,780,296,170);g.fill();txt(v,x+28,880,'700 50px '+U,'#eef0f4','left',250);txt(l,x+28,925,'400 30px '+M,'#9aa1ae');});
+  // courbe
+  const sims=all.filter(x=>x.sim);const L=110,Rr=W-70,T=1030,B=1460;
+  if(sims.length){const x0=Math.min(...sims.map(x=>x.sim.t0)),x1=Math.max(x0+H,...sims.map(x=>x.sim.zeroAt)),ym=Math.max(.6,...sims.map(x=>x.sim.peak))*1.15;
+    const X=t=>L+(t-x0)/(x1-x0)*(Rr-L),Y=v=>B-v/ym*(B-T);
+    g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=2;for(let v=0;v<=ym;v+=ym>2?.5:.25){g.beginPath();g.moveTo(L,Y(v));g.lineTo(Rr,Y(v));g.stroke();txt(fx(v,v%0.5?2:1),L-16,Y(v)+10,'400 26px '+M,'#9aa1ae','right');}
+    if(ym>.5){g.setLineDash([14,12]);g.strokeStyle='#ff9f43';g.beginPath();g.moveTo(L,Y(.5));g.lineTo(Rr,Y(.5));g.stroke();g.setLineDash([]);}
+    const span=x1-x0,stp=(span>12*H?3:span>6*H?2:1)*H;for(let t=Math.ceil(x0/H)*H;t<=x1;t+=stp)txt(pad(new Date(t).getHours())+'h',X(t),B+46,'400 28px '+M,'#9aa1ae','center');
+    for(const x of sims){const sm=x.sim;g.strokeStyle=x.color;g.lineWidth=x.remote?5:8;g.lineJoin='round';g.beginPath();for(let i=0;i<sm.c.length;i+=3){const xx=X(sm.t0+i*MIN),yy=Y(sm.c[i]);i?g.lineTo(xx,yy):g.moveTo(xx,yy);}g.stroke();}
+    if(main){g.fillStyle='#0f1115';g.strokeStyle=who.color;g.lineWidth=8;g.beginPath();g.arc(X(main.peakT),Y(main.peak),16,0,7);g.fill();g.stroke();}
+  }
+  // participants
+  const ppl=all.slice(0,6);txt(ppl.length>1?'Avec':'',80,1580,'800 34px '+M,'#9aa1ae');
+  if(ppl.length>1)ppl.forEach((x,i)=>{const col=i%2,row=Math.floor(i/2),xx=80+col*470,yy=1640+row*62;g.fillStyle=x.color;g.beginPath();g.arc(xx+12,yy-12,12,0,7);g.fill();txt(x.name+' · '+x.drinks.length+' verre'+(x.drinks.length>1?'s':''),xx+40,yy,'600 34px '+M,'#eef0f4','left',400);});
+  txt('Estimation théorique, pas une mesure. Ne remplace pas un éthylotest.',W/2,1840,'400 27px '+M,'#9aa1ae','center');
+  txt('Ne prenez jamais le volant après avoir bu.',W/2,1880,'700 27px '+M,'#ffb3a1','center');
+  return cv;
+}
+async function sheetStory(id){
+  const s=S.sessions.find(x=>x.id===id);if(!s)return;
+  openSheet(`<h2 style="margin-top:0">Story de la soirée</h2><p class="small mute">Préparation de l'image…</p>`);
+  const cv=await storyCanvas(s);const url=cv.toDataURL('image/png');
+  openSheet(`<h2 style="margin-top:0">Story de la soirée</h2><img class="story-img" src="${url}" alt="Résumé de la soirée : pic estimé, durée, verres et courbe">
+  <p class="small mute" style="text-align:center;margin-top:8px">Format story (9:16). Si le bouton ne marche pas, faites un appui long sur l'image.</p>
+  <div class="grid2"><button class="btn ghost" id="st-x">Fermer</button><button class="btn" id="st-share">Partager</button></div>`);
+  $('#st-x').onclick=closeSheet;
+  $('#st-share').onclick=async()=>{const name='party-people-'+dayKey(s.start)+'.png';
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    try{const f=new File([blob],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:s.title});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+    const dl=await use('downloads').catch(()=>null);
+    if(dl){try{await dl.save({filename:name,data:blob});toast('Image enregistrée.');return;}catch(e){if(e&&e.code==='declined')return;}}
+    if(window.top===window){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Image téléchargée.');return;}
+    toast('Faites un appui long sur l\'image pour l\'enregistrer.');};
+}
+
+/* ===================== Amis ===================== */
+let FR={},unsubFriends=null;
+function friendsSubscribe(){
+  if(unsubFriends){unsubFriends();unsubFriends=null;}FR={};
+  const codes=S.friends.map(f=>f.code).slice(0,30);
+  if(!DB.db||!codes.length)return;
+  unsubFriends=DB.db.collection('party').where('fcode','in',codes).onSnapshot(snap=>{FR={};for(const d of snap.docs){if(d.id===DB.uid)continue;const v=d.data();if(v&&v.fcode)FR[v.fcode]=v;}if(tab==='home')render();},()=>{});
+}
+function renderFriends(){
+  const box=document.createElement('div');$('#v-home').appendChild(box);const now=Date.now();
+  const rows=S.friends.map(f=>{const v=FR[f.code],me=v&&v.me,x=me?toSeries(me):null;const name=f.nick||(me&&me.name)||'Ami';
+    if(!me)return`<li><span class="dot" style="background:#555"></span><span class="grow"><b>${esc(name)}</b><br><span class="small mute">${DB.db?'Partage non activé ou hors ligne':'Connexion indisponible'}</span></span><button class="iconbtn" data-rmf="${esc(f.code)}" aria-label="Retirer">×</button></li>`;
+    const val=x&&x.sim?at(x.sim,now):0,col=zoneOf(val)[0];
+    return`<li><span class="dot" style="background:${x?x.color:'#888'}"></span><span class="grow"><b>${esc(name)}</b><br><span class="small mute">${me.active?'En soirée'+(me.start?' depuis '+hm(+me.start):'')+' · '+(x?x.drinks.length:0)+' verre(s)':'Pas de soirée en cours'}${x&&x.sim&&x.sim.peak?' · pic estimé '+fx(x.sim.peak):''}</span>
+      ${val>=2.5?'<div class="fr-warn">Prenez de ses nouvelles. Urgences : 15 ou 112.</div>':val>=0.5?'<div class="fr-warn">Ne la ou le laissez pas prendre le volant.</div>':''}</span><b style="color:${col};white-space:nowrap">${fx(val)} g/L</b><button class="iconbtn" data-rmf="${esc(f.code)}" aria-label="Retirer">×</button></li>`;}).join('');
+  box.innerHTML=`<div class="row between"><h2>Mes amis</h2><button class="chip" id="fr-me">Mon code ami</button></div>
+  <div class="card">${S.friends.length?`<ul class="list">${rows}</ul>`:'<p class="small mute" style="margin:0">Ajoutez un ami avec son code ami pour suivre son taux estimé. Il doit d\'abord accepter de le partager.</p>'}
+  <button class="btn ghost full" id="fr-add" style="margin-top:10px">Ajouter un ami</button>
+  <p class="small mute" style="margin:10px 0 0">Vous partagez votre taux : <b style="color:${S.shareFriends?'var(--coral)':'var(--mute)'}">${S.shareFriends?'oui':'non'}</b>. Estimations indicatives : elles ne disent jamais si quelqu'un peut conduire.</p></div>`;
+  box.querySelectorAll('[data-rmf]').forEach(b=>b.onclick=()=>{S.friends=S.friends.filter(f=>f.code!==b.dataset.rmf);save();friendsSubscribe();});
+  $('#fr-add').onclick=sheetAddFriend;$('#fr-me').onclick=sheetMyCode;
+}
+function sheetAddFriend(){
+  openSheet(`<h2 style="margin-top:0">Ajouter un ami</h2><p class="small mute">Demandez-lui son code ami (Accueil, « Mon code ami »). Vous verrez son taux seulement s'il a activé le partage.</p>
+  <label class="f">Code ami<input id="af-c" maxlength="8" autocapitalize="characters" placeholder="Ex. K7P2QX9M"></label>
+  <label class="f">Surnom <small>(facultatif)</small><input id="af-n" maxlength="24"></label>
+  <button class="btn full" id="af-ok" style="margin-top:14px">Ajouter</button>`);
+  $('#af-ok').onclick=()=>{const c=$('#af-c').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==8){toast('Le code ami fait 8 caractères.');return;}
+    if(c===S.fcode){toast('C\'est votre propre code.');return;}if(S.friends.some(f=>f.code===c)){toast('Déjà dans vos amis.');return;}
+    if(S.friends.length>=30){toast('30 amis maximum.');return;}
+    S.friends.push({code:c,nick:$('#af-n').value.trim()});closeSheet();save();friendsSubscribe();toast('Ami ajouté.');};
+}
+function sheetMyCode(){
+  const p=prof(S.focus);
+  openSheet(`<h2 style="margin-top:0">Mon code ami</h2><div class="code" style="margin:6px 0 12px">${esc(S.fcode)}</div>
+  <label class="toggle"><span><b>Partager mon taux avec mes amis</b><br><span class="small mute">Profil partagé : ${esc(p?p.name:'')}</span></span><input type="checkbox" id="mc-on" ${S.shareFriends?'checked':''}></label>
+  <p class="small mute">Si vous activez le partage, les personnes qui ont ce code voient votre prénom, vos boissons et votre courbe estimée, pendant la soirée et jusqu'à 24 h après. Jamais votre poids ni votre âge. Vous pouvez l'arrêter à tout moment.</p>
+  <div class="grid2"><button class="btn ghost" id="mc-new">Changer de code</button><button class="btn" id="mc-copy">Copier le code</button></div>`);
+  $('#mc-on').onchange=e=>{S.shareFriends=e.target.checked;save();toast(S.shareFriends?'Partage activé.':'Partage arrêté.');};
+  $('#mc-new').onclick=()=>{S.fcode=newCode(8);lastParty='';save();sheetMyCode();toast('Nouveau code : l\'ancien ne marche plus.');};
+  $('#mc-copy').onclick=async()=>{try{await navigator.clipboard.writeText(S.fcode);toast('Code copié.');}catch(e){toast('Code : '+S.fcode);}};
 }
 function sheetCompare(ids){
   const pid=S.focus;
@@ -739,7 +861,7 @@ async function exportFile(name,data,type){
 function importFile(f){
   if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.profiles)||!Array.isArray(d.sessions))throw 0;
-    confirmSheet('Remplacer les données ?','Les données actuelles de ce téléphone seront remplacées par la sauvegarde.','Importer',()=>{S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);save();toast('Sauvegarde importée.');});
+    confirmSheet('Remplacer les données ?','Les données actuelles de ce téléphone seront remplacées par la sauvegarde.','Importer',()=>{S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);fixState();save();friendsSubscribe();toast('Sauvegarde importée.');});
   }catch(e){toast('Ce fichier n\'est pas une sauvegarde Party People.');}};
   r.readAsText(f);
 }
@@ -769,15 +891,21 @@ function cloudSave(){
   cloudT=setTimeout(async()=>{const json=JSON.stringify(S);if(json===lastCloud)return;
     try{await DB.db.doc('data/users/'+DB.uid+'/state').set({json,updated:S.updated});lastCloud=json;DB.saved=true;const c=$('#cloud-st');if(c)c.textContent='Sauvegarde privée à jour sur votre compte Claude.';}catch(e){}},3000);
 }
-function partyPayload(){
-  const s=act();if(!s)return null;
-  return{code:S.party.code,updated:Date.now(),people:s.people.map(pid=>{const q=personFor(s,pid),sm=simFor(s,pid);
-    const c=[];if(sm)for(let i=0;i<sm.c.length;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
-    return{name:q.name,color:q.color,t0:sm?sm.t0:s.start,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:s.drinks.filter(d=>d.pid===pid).map(d=>d.t)}})};
+function curveOf(s,pid){const q=personFor(s,pid),sm=simFor(s,pid);const c=[];if(sm)for(let i=0;i<sm.c.length&&c.length<900;i+=5)c.push(Math.round(sm.c[i]*1000)/1000);
+  return{name:q.name,color:q.color,t0:sm?sm.t0:s.start,c,peak:sm?sm.peak:0,peakT:sm?sm.peakT:0,zeroAt:sm?sm.zeroAt:0,drinks:s.drinks.filter(d=>d.pid===pid).map(d=>({t:d.t,name:d.name,cl:d.cl,abv:d.abv,feel:d.feel||0}))};}
+function livePayload(){
+  const s=act(),out={code:S.party&&s?S.party.code:null,fcode:S.shareFriends?S.fcode:null,updated:Date.now(),people:[],me:null};
+  if(out.code)out.people=s.people.map(pid=>curveOf(s,pid));
+  if(out.fcode){const me=S.focus,p=prof(me);let ss=s&&s.people.includes(me)?s:null;
+    if(!ss)ss=S.sessions.filter(x=>x.end&&x.people.includes(me)&&Date.now()-x.end<24*H).sort((a,b)=>b.end-a.end)[0]||null;
+    out.me=ss?{...curveOf(ss,me),title:ss.title,start:ss.start,active:!ss.end}:{name:p?p.name:'Ami',color:p?p.color:'#888',active:false,c:[],t0:0,peak:0,peakT:0,zeroAt:0,drinks:[]};}
+  return out;
 }
 function partyPublish(){
-  if(!DB.db||!DB.uid||!S.party||DB.ro)return;clearTimeout(partyT);
-  partyT=setTimeout(async()=>{const p=partyPayload();if(!p)return;const k=JSON.stringify(p.people);if(k===lastParty)return;
+  if(!DB.db||!DB.uid||DB.ro)return;clearTimeout(partyT);
+  partyT=setTimeout(async()=>{const p=livePayload();
+    if(!p.code&&!p.fcode){if(lastParty!=='none'){try{await DB.db.doc('party/'+DB.uid).delete();lastParty='none';}catch(e){}}return;}
+    const k=JSON.stringify({...p,updated:0});if(k===lastParty)return;
     try{await DB.db.doc('party/'+DB.uid).set(p);lastParty=k;}catch(e){if(e&&e.code==='invalid_argument'){DB.ro=true;renderShare();}}},1500);
 }
 function partySubscribe(){
@@ -790,9 +918,8 @@ function partySubscribe(){
   },()=>{});
 }
 function partyJoin(code){S.party={code};lastParty='';save();partySubscribe();toast('Soirée partagée : code '+code);}
-async function partyLeave(silent){
+function partyLeave(silent){
   if(!S.party)return;S.party=null;if(unsubParty){unsubParty();unsubParty=null;}R={};
-  if(DB.db&&DB.uid&&!DB.ro){try{await DB.db.doc('party/'+DB.uid).delete();}catch(e){}}
   lastParty='';if(!silent){save();}
 }
 (async()=>{
@@ -803,7 +930,7 @@ async function partyLeave(silent){
       if(DB.uid){const snap=await db.doc('data/users/'+DB.uid+'/state').get().catch(()=>null);
         if(snap&&snap.exists){const r=snap.data();if(r&&+r.updated>S.updated){try{const d=JSON.parse(r.json);S=Object.assign(structuredClone(DEF),d);S.settings=Object.assign({},DEF.settings,d.settings);localStorage.setItem(KEY,JSON.stringify(S));lastCloud=r.json;toast('Données restaurées depuis votre sauvegarde.');if(!$('#ov').classList.contains('on')||!S.profiles.length)closeSheet();}catch(e){}}}
         else cloudSave();}
-      if(S.party){partySubscribe();partyPublish();}
+      fixState();if(S.party)partySubscribe();partyPublish();friendsSubscribe();
     }
   }catch(e){DB.tried=true;}
   render();
